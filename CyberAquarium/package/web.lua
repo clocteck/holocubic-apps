@@ -42,7 +42,7 @@ end
 
 function Web:start(tank, mic)
   local function state()
-    return {version="0.2.5", config=self.config, revision=self.revision, token=self.token, mic=mic.state,
+    return {version="0.2.9", config=self.config, revision=self.revision, token=self.token, mic=mic.state,
       rms=math.floor(mic.rms + 0.5), feeds=tank.feeds, last_feed=tank.last_feed,
       fish=#tank.fish, eaten=tank.eaten, food=#tank.food, bubbles=#tank.bubbles}
   end

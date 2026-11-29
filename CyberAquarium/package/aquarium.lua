@@ -87,18 +87,19 @@ local catalog = {large=large, minnow=minnow, tetra=tetra, blue_dart=blue_dart, p
 local fish_order = {"large", "x_tail", "plume", "minnow", "tetra", "blue_dart", "pink_tetra"}
 Aquarium.defaults = {
   large=0, x_tail=1, plume=1, minnow=0, tetra=0, blue_dart=1, pink_tetra=1,
-  plants=3, bubbles=6, crabs=1, interval=-1, sound=2, portion=2, hunger=2
+  plants=3, plant_style=3, bubbles=6, crabs=1, interval=-1, sound=2, portion=2, hunger=2
 }
 local limits = {
   large=3, x_tail=3, plume=3, minnow=6, tetra=6, blue_dart=6, pink_tetra=6,
-  plants=6, bubbles=12, crabs=2, sound=3, portion=3, hunger=3
+  plants=6, plant_style=3, bubbles=12, crabs=2, sound=3, portion=3, hunger=3
 }
-local portions = {{3,4}, {3,6}, {5,6}}
+local portions = {{3,5}, {4,6}, {6,8}}
 local appetites = {
-  {notice=0.85, pursuit=0.73, pause=1.55},
   {notice=0, pursuit=1, pause=1},
-  {notice=0, pursuit=1.32, pause=0.68}
+  {notice=0, pursuit=1.32, pause=0.68},
+  {notice=0, pursuit=1.70, pause=0.45}
 }
+local feed_cooldown = 2.5
 local intervals = {[-1]=true, [0]=true, [15]=true, [30]=true, [60]=true, [120]=true, [300]=true}
 
 function Aquarium.valid(c)
@@ -110,7 +111,7 @@ function Aquarium.valid(c)
   for key in pairs(c) do
     if Aquarium.defaults[key] == nil then return false end
   end
-  if c.portion < 1 or c.hunger < 1 then return false end
+  if c.portion < 1 or c.hunger < 1 or c.plant_style < 1 then return false end
   return c.large + c.x_tail + c.plume <= 3 and c.minnow + c.tetra + c.blue_dart + c.pink_tetra <= 6
 end
 
@@ -122,6 +123,7 @@ function Aquarium.saved_config(c)
   if c.dart == nil then
     local upgraded = {}
     for k,v in pairs(c) do upgraded[k]=v end
+    if upgraded.plant_style == nil then upgraded.plant_style=Aquarium.defaults.plant_style end
     if upgraded.portion == nil then upgraded.portion=Aquarium.defaults.portion end
     if upgraded.hunger == nil then upgraded.hunger=Aquarium.defaults.hunger end
     if Aquarium.valid(upgraded) then return upgraded end
@@ -183,10 +185,13 @@ function Aquarium:configure(c)
   if not self.config or self.config.interval ~= c.interval then
     self.next_feed = next_feed(self.time, c.interval)
   end
-  if not self.config or self.config.plants ~= c.plants then
+  if not self.config or self.config.plants ~= c.plants or self.config.plant_style ~= c.plant_style then
     self.plants = {}
     for i = 1, c.plants do
-      self.plants[i] = {x=self.left + (i - 0.5)*(self.right - self.left)/c.plants, height=26 + i*7%13}
+      self.plants[i] = {
+        x=self.left + (i - 0.5)*(self.right - self.left)/c.plants, height=26 + i*7%13,
+        round_leaf=c.plant_style==2 or (c.plant_style==3 and i%2==1)
+      }
     end
   end
   while #self.bubbles > c.bubbles do table.remove(self.bubbles) end
@@ -196,7 +201,7 @@ end
 
 function Aquarium.new(config)
   local self = setmetatable({
-    fish={}, food={}, plants={}, bubbles={}, time=0, target_x=0, target_y=0,
+    fish={}, food={}, pours={}, plants={}, bubbles={}, time=0, target_x=0, target_y=0,
     flow_x=0, flow_y=0, wave=0, slosh=0, kick_x=0, kick_y=0,
     impulse_time=-1, fed_at=-10, next_bite=0, next_bubble=0, bubble_turn=0,
     feeds=0, eaten=0, last_feed="none", still_for=0, neutral_roll=0, neutral_pitch=0
@@ -245,37 +250,52 @@ function Aquarium:surface(x)
   return level - (fraction * 2 - 1) * tilt + ripple + swell
 end
 
-local function drop_pellet(tank)
-  local pour = tank.pour
-  local i = pour.index
+local function drop_pellet(tank, pour)
+  pour.emitted = pour.emitted+1
+  local i = pour.emitted
   local x = pour.left + math.random()*pour.span
-  local radius = 2 + (i - 1 + pour.size_offset)%3
+  local radius = 2 + (i-1+pour.size_offset)%3
+  local y = math.max(radius+1, tank:surface(x)-math.random(7,13))
   tank.food[#tank.food+1] = {
-    x=x, y=math.max(radius+1, tank:surface(x)-math.random(7,13)), age=0, radius=radius,
-    speed=math.random(12,25), phase=i*1.78, vx=math.random(-8,8), vy=math.random(55,65),
-    airborne=true, edible=math.random(30,65)/100
+    x=x, y=y, age=0, radius=radius, speed=math.random(12,25), phase=i*1.78,
+    vx=math.random(-8,8), vy=0, edible=math.random(30,65)/100,
+    airborne=true, launch_y=y, released_at=pour.next_drop, flight=math.random(16,23)/100
   }
-  if i == pour.count then
-    tank.pour = nil
-  else
-    pour.index, pour.next_drop = i+1, pour.next_drop+math.random(7,11)/100
+  if i < pour.count then
+    -- The last launch is at most 0.36 s from the trigger. Its flight takes
+    -- at most 0.23 s, leaving a little margin inside the 0.60 s serving.
+    local slot = i
+    if i < pour.count-1 then slot = slot + (math.random()-0.5)*0.20 end
+    pour.next_drop = pour.started + pour.duration*slot/(pour.count-1)
+  end
+end
+
+local function advance_pours(tank, now)
+  for i=#tank.pours,1,-1 do
+    local pour = tank.pours[i]
+    while pour.emitted < pour.count and now >= pour.next_drop do drop_pellet(tank,pour) end
+    if pour.emitted == pour.count then table.remove(tank.pours,i) end
   end
 end
 
 function Aquarium:feed(now, reason)
-  if self.pour or now - self.fed_at < 2.5 then return false end
+  local cooldown_ms = feed_cooldown*1000
+  if reason == "sound" and self.last_feed == "sound" then cooldown_ms = 100 end
+  if math.floor((now-self.fed_at)*1000+0.5) < cooldown_ms then return false end
+  local used = #self.food
+  for _, active in ipairs(self.pours) do used = used + active.count-active.emitted end
   local range = portions[self.config.portion]
-  local available = math.min(range[2], 36 - #self.food)
+  local available = math.min(range[2],36-used)
   if available < range[1] then return false end
-  local count = math.random(range[1], available)
-  local span = 50
-  self.pour = {
-    left=math.random(self.left+8, self.right-span-8), span=span, next_drop=now,
-    index=1, count=count, size_offset=math.random(0,2)
+  local count, span = math.random(range[1],available), 50
+  local pour = {
+    left=math.random(self.left+8,self.right-span-8), span=span, count=count, emitted=0,
+    started=now, next_drop=now, duration=math.random(33,36)/100, size_offset=math.random(0,2)
   }
-  self.fed_at, self.feeds, self.last_feed = now, self.feeds + 1, reason or "manual"
-  self.next_feed = next_feed(now, self.config.interval)
-  drop_pellet(self)
+  self.pours[#self.pours+1] = pour
+  self.fed_at, self.feeds, self.last_feed = now, self.feeds+1, reason or "manual"
+  self.next_feed = next_feed(now,self.config.interval)
+  drop_pellet(self,pour)
   return true
 end
 
@@ -299,7 +319,7 @@ function Aquarium:sample(ax, ay, az, seq, now)
     self.kick_x = clamp(self.kick_x + dx*105, -150, 150)
     self.kick_y = clamp(self.kick_y - dy*85 - dz*35, -110, 110)
   end
-  if now - self.fed_at < 2.5 or delta < 0.52 or abs(force - 1) < 0.23 then return end
+  if now - self.fed_at < feed_cooldown or delta < 0.52 or abs(force - 1) < 0.23 then return end
   if self.impulse_time >= 0 and now - self.impulse_time <= 0.36 then
     self.impulse_time = -1
     self.slosh = 20
@@ -374,6 +394,10 @@ local function choose_courses(tank, now)
 end
 
 function Aquarium:plant_tip(plant, index)
+  if plant.round_leaf then
+    local sway = sin(self.time*1.35 + index*1.4)*2.5 + self.flow_x*4
+    return plant.x+sway, self.bottom-2-plant.height
+  end
   local bend = sin(self.time * 1.8 + index * 1.3) * 4 + self.flow_x * 3 - 2
   return plant.x - 4 + bend, self.bottom - 2 - plant.height
 end
@@ -485,20 +509,22 @@ function Aquarium:step(now, dt, elapsed)
   self.flow_y = smooth(self.flow_y, self.target_y, 4, dt)
   self.wave = smooth(self.wave, 7 * self.flow_y + 12 * change_x, 4, dt)
   self.slosh = smooth(self.slosh, 0, 0.95, dt)
-  while self.pour and now >= self.pour.next_drop do drop_pellet(self) end
+  advance_pours(self, now)
   if now >= self.next_feed then self:feed(now, "auto") end
 
   for i = #self.food, 1, -1 do
     local pellet = self.food[i]
     pellet.age = pellet.age + dt
     if pellet.airborne then
-      pellet.vy = pellet.vy + 160*dt
-      pellet.y = pellet.y + pellet.vy*dt
       pellet.x = clamp(pellet.x + pellet.vx*dt, self.left+5, self.right-5)
       local entry = self:surface(pellet.x)+pellet.radius
-      if pellet.y >= entry then
+      local progress = clamp((now-pellet.released_at)/pellet.flight,0,1)
+      if progress >= 1 or entry <= pellet.launch_y then
         pellet.y, pellet.vy, pellet.airborne = entry, pellet.speed+12, false
+      else
+        pellet.y = pellet.launch_y+(entry-pellet.launch_y)*progress*(0.6+0.4*progress)
       end
+
     else
       pellet.vx = smooth(pellet.vx, self.flow_x*40 + self.kick_x + sin(now*3 + pellet.phase)*5, 6, dt)
       pellet.vy = smooth(pellet.vy, pellet.speed + self.flow_y*18 + self.kick_y, 6, dt)

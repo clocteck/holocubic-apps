@@ -57,6 +57,30 @@ local function kelp_blade(x, height, phase, direction)
   lv_canvas_draw_line(canvas, upper_x, upper_y, upper_x + direction * 5, upper_y - 5, 0x75AC7D, 255, 2)
 end
 
+local pennywort_stem = {color=0x527F64, width=1}
+local leaf_colors = {0x528D72, 0x73AB86, 0x5E9B7A}
+
+local function pennywort(plant, index)
+  local tip_x, tip_y = tank:plant_tip(plant, index)
+  local base_x = math.floor(plant.x+0.5)
+  local base_y = tank.bottom-2
+  local lean = tip_x-plant.x
+  -- Three umbrella-shaped, veined leaves grow on their own curved stalks.
+  for j=1,3 do
+    local side = j-2
+    local radius = side==0 and 6 or 4
+    local x = math.floor(tip_x + 10*side + 0.5)
+    local y = math.floor(tip_y + radius + (side==0 and 0 or 9+side*2) + 0.5)
+    local mid_x = math.floor(base_x+side*6+lean*0.35+0.5)
+    local mid_y = math.floor((base_y+y)*0.5)
+    lv_canvas_draw_line(canvas,{base_x+side,base_y,mid_x,mid_y,x,y+1},3,pennywort_stem)
+    circle(x,y,radius,0x294F41,radius)
+    circle(x,y,radius,leaf_colors[j])
+    lv_canvas_draw_line(canvas,x,y+1,x-2,y-radius+2,0x709E7B,255,1)
+    lv_canvas_draw_line(canvas,x,y+1,x+radius-2,y-1,0x709E7B,255,1)
+  end
+end
+
 local crab_style = {color=0xF28A78, width=1}
 local function crab(index, now)
   local phase = now * 0.68 + 2.5 * index
@@ -138,9 +162,12 @@ local function render()
   end
 
   for i, plant in ipairs(tank.plants) do
-    local x, height = plant.x, plant.height
-    kelp_blade(x - 4, height, i * 1.3, -1)
-    kelp_blade(x + 4, height - 9, i * 1.3 + 0.9, 1)
+    if plant.round_leaf then
+      pennywort(plant, i)
+    else
+      kelp_blade(plant.x - 4, plant.height, i * 1.3, -1)
+      kelp_blade(plant.x + 4, plant.height - 9, i * 1.3 + 0.9, 1)
+    end
   end
 
   for i = 1, tank.config.crabs do crab(i, now) end

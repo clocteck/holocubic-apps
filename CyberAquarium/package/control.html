@@ -30,13 +30,15 @@ footer{display:flex;align-items:center;flex-wrap:wrap;gap:12px}output{font-size:
 <fieldset disabled id="feeding"><legend>投喂</legend><div class="feed-grid">
 <div class="row"><label for="interval">自动间隔</label><select id="interval"><option value="-1">随机 30–60 秒</option><option value="15">15 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="120">2 分钟</option><option value="300">5 分钟</option><option value="0">关闭</option></select></div>
 <div class="row"><label for="sound">声控灵敏度</label><select id="sound"><option value="0">关闭</option><option value="1">低</option><option value="2">中</option><option value="3">高</option></select></div>
-<div class="row"><label for="portion">出粮量</label><select id="portion"><option value="1">少 · 3–4 粒</option><option value="2">中 · 3–6 粒</option><option value="3">多 · 5–6 粒</option></select></div>
+<div class="row"><label for="portion">出粮量</label><select id="portion"><option value="1">少 · 3–5 粒</option><option value="2">中 · 4–6 粒</option><option value="3">多 · 6–8 粒</option></select></div>
 <div class="row"><label for="hunger">饥饿程度</label><select id="hunger"><option value="3">高</option><option value="2">中</option><option value="1">低</option></select></div>
 </div></fieldset>
 <fieldset disabled id="small"><legend>小鱼 <small>最多 6 条</small></legend></fieldset>
 <fieldset disabled id="big"><legend>大鱼 <small>最多 3 条</small></legend></fieldset>
 
-<fieldset disabled id="scene"><legend>缸景</legend></fieldset>
+<fieldset disabled id="scene"><legend>缸景</legend>
+<div class="row"><label for="plant_style">水草品种</label><select id="plant_style"><option value="3">混种</option><option value="1">枝叶草</option><option value="2">铜钱草</option></select></div>
+</fieldset>
 <footer><button type="submit" id="save" disabled>保存设置</button><output role="status" id="notice"></output></footer>
 </form>
 <script>
@@ -54,7 +56,7 @@ const groups = {
   scene: [["plants","水草（丛）",6],["bubbles","气泡上限",12],["crabs","线条螃蟹",2]]
 };
 const byId = id => document.getElementById(id);
-const fields = ["interval","sound","portion","hunger"];
+const fields = ["interval","sound","portion","hunger","plant_style"];
 const fishLimits = {small:6,big:3};
 for (const [group, entries] of Object.entries(groups)) {
   for (const [id,name,extra] of entries) {

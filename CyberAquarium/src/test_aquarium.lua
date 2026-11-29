@@ -129,13 +129,13 @@ assert(automatic.next_feed - scheduled >= 30 and automatic.next_feed - scheduled
 local reversed, neighbours = false, false
 local sink_speeds = {}
 local function watch_pour(t, start)
-  local pour = t.pour
+  local pour = t.pours[1]
   assert(pour.span==50, "each feeding must use a 50-pixel surface interval")
   local expected = pour.count
   local left, right = pour.left, pour.left + pour.span
   local last, prev_x, last_drop = #t.food, t.food[#t.food].x, start
-  assert(prev_x >= left and prev_x <= right and expected >= 3 and expected <= 6)
-  for i=1,24 do
+  assert(prev_x >= left and prev_x <= right and expected >= 3 and expected <= 8)
+  for i=1,18 do
     local now = start + i/30
     t:step(now, 1/30)
     if #t.food > last then
@@ -149,12 +149,12 @@ local function watch_pour(t, start)
       last, prev_x, last_drop = #t.food, p.x, now
     end
   end
-  assert(t.pour == nil and #t.food == expected and last_drop-start <= 0.8)
-  for _, p in ipairs(t.food) do assert(not p.airborne, "food should reach calm water within 0.8 s") end
+  assert(#t.pours == 0 and #t.food == expected and last_drop-start <= 0.6)
+  for _, p in ipairs(t.food) do assert(not p.airborne, "food should reach calm water within 0.6 s") end
 end
 
 watch_pour(automatic, scheduled)
-assert(#automatic.food >= 3 and #automatic.food <= 6)
+assert(#automatic.food >= 4 and #automatic.food <= 6)
 assert(automatic.food[1].radius ~= automatic.food[2].radius)
 local amounts, starts = {}, {}
 for i=1,60 do
@@ -165,7 +165,7 @@ for i=1,60 do
   watch_pour(automatic,now)
   amounts[#automatic.food] = true
 end
-assert(amounts[3] and amounts[4] and amounts[5] and amounts[6] and next(starts,next(starts)))
+assert(not amounts[3] and amounts[4] and amounts[5] and amounts[6] and next(starts,next(starts)))
 for speed=12,25 do assert(sink_speeds[speed], "missing pellet sinking speed "..speed) end
 assert(reversed and neighbours, "independent drops should sometimes reverse or land close together")
 
@@ -257,6 +257,50 @@ local function config(changes)
   return c
 end
 
+assert(not aquarium.valid(config({interval=1})) and not aquarium.valid(config({interval=1.5})))
+local timed = aquarium.new(config({interval=15}))
+assert(timed.next_feed==15)
+local hand = aquarium.new(config({interval=0}))
+assert(hand:feed(0,"sound"))
+hand:step(0.09,0.09)
+assert(not hand:feed(0.099,"sound") and hand:feed(0.100,"sound"))
+for i=1,24 do hand:step(1+i/30,1/30) end
+assert(not hand:feed(2,"shake") and not hand:feed(2,"auto"))
+hand:sample(0,0,4096,1,2.9)
+hand:sample(5400,0,4096,2,3)
+hand:sample(-5400,0,4096,3,3.05)
+assert(hand.feeds==3 and hand.last_feed=="shake")
+for i=1,24 do hand:step(3.05+i/30,1/30) end
+assert(not hand:feed(4.05,"sound") and hand:feed(5.55,"sound"))
+
+-- Separate mic events can start overlapping servings before the previous
+-- grain stream finishes. Already promised grains also count toward capacity.
+local eight_seen=false
+for seed=1,30 do
+  math.randomseed(seed)
+  local t=aquarium.new(config({interval=0,portion=3,x_tail=0,plume=0,blue_dart=0,pink_tetra=0}))
+  local promised=0
+  for k=0,9 do
+    local now=k/10
+    t:step(now,0.1)
+    if k>0 then assert(not t:feed(now-0.001,"sound")) end
+    local ok=t:feed(now,"sound")
+    if 36-promised>=6 then
+      assert(ok)
+      local n=t.pours[#t.pours].count
+      eight_seen = eight_seen or n==8
+      promised=promised+n
+    else
+      assert(not ok)
+    end
+    assert(promised<=36)
+  end
+  t:step(1.5,0.1)
+  assert(#t.pours==0 and #t.food==promised)
+  for _, p in ipairs(t.food) do assert(not p.airborne) end
+end
+assert(eight_seen)
+
 -- Each large design must be able to eat at both walls, including the floor.
 for _, id in ipairs({"plume","x_tail"}) do
   for _, x in ipairs({aquarium.left+5,aquarium.left+44,aquarium.right-44,aquarium.right-5}) do
@@ -273,7 +317,7 @@ end
 local meal = aquarium.new(config({interval=0}))
 for i=1,120 do meal:step(i/30,1/30) end
 assert(meal:feed(4))
-local portion = meal.pour.count
+local portion = meal.pours[1].count
 for i=1,540 do
   meal:step(4+i/30,1/30)
   if meal.eaten==portion then break end
@@ -286,12 +330,14 @@ assert(not aquarium.valid(old))
 local upgraded = aquarium.saved_config(old)
 assert(upgraded.portion==2 and upgraded.hunger==2 and upgraded.large==1 and upgraded.plume==0 and upgraded.crabs==2)
 assert(not aquarium.valid(config({portion=0})) and not aquarium.valid(config({hunger=4})))
-for tier, range in ipairs({{3,4},{3,6},{5,6}}) do
+for tier, range in ipairs({{3,5},{4,6},{6,8}}) do
   local counts={}
   for seed=1,50 do
     local sampler=aquarium.new(config({portion=tier}))
     assert(sampler:feed(0))
-    local n=sampler.pour.count
+    for _,f in ipairs(sampler.fish) do f.next_bite=math.huge end
+    local n=sampler.pours[1].count
+    watch_pour(sampler,0)
     assert(n>=range[1] and n<=range[2])
     counts[n]=true
   end
@@ -308,8 +354,33 @@ local function bite_time(tier)
   for i=1,450 do t:step(i/30,1/30); if t.eaten==1 then return i/30 end end
   error("hunger level failed to eat")
 end
+local low_appetite=aquarium.new(config({hunger=1})).appetite
+assert(low_appetite.pursuit==1 and low_appetite.pause==1 and low_appetite.notice==0)
+local normal_appetite=aquarium.new(config({hunger=2})).appetite
+local high_appetite=aquarium.new(config({hunger=3})).appetite
+assert(normal_appetite.pursuit==1.32 and normal_appetite.pause==0.68 and normal_appetite.notice==0)
+assert(high_appetite.pursuit>normal_appetite.pursuit and high_appetite.pause<normal_appetite.pause)
 local slow,normal,fast=bite_time(1),bite_time(2),bite_time(3)
-assert(slow>normal+0.4 and normal>fast+0.2)
+assert(slow>normal+0.25 and normal>fast+0.2)
+
+local garden = aquarium.new(config({plants=4,plant_style=3}))
+assert(#garden.plants==4 and garden.plants[1].round_leaf and not garden.plants[2].round_leaf)
+assert(garden.plants[3].round_leaf and not garden.plants[4].round_leaf)
+local resident=garden.fish[1]
+for style=1,2 do
+  garden:configure(config({plants=4,plant_style=style}))
+  assert(garden.fish[1]==resident)
+  for i,plant in ipairs(garden.plants) do
+    assert(plant.round_leaf==(style==2))
+    local x,y=garden:plant_tip(plant,i)
+    assert(x>garden.left and x<garden.right and y<garden.bottom and y>garden:surface(x))
+  end
+end
+assert(not aquarium.valid(config({plant_style=0})) and not aquarium.valid(config({plant_style=4})))
+local old_garden=config({plants=6,portion=3})
+old_garden.plant_style=nil
+local new_garden=aquarium.saved_config(old_garden)
+assert(new_garden.plant_style==3 and new_garden.plants==6 and new_garden.portion==3)
 
 local preview_config = config({large=1,x_tail=0,plume=1,minnow=1,tetra=0,blue_dart=0,pink_tetra=0})
 preview_config.dart, preview_config.box, preview_config.sail = 2, 1, 1
@@ -369,7 +440,7 @@ for i=1,850 do
   capped:step(now,1/30)
   assert(#capped.food <= 36)
 end
-assert(#capped.food >= 34 and #capped.food <= 36)
+assert(#capped.food >= 33 and #capped.food <= 36)
 for i=1,1500 do
   crowded:orient(math.sin(i/37)*45,math.cos(i/40)*40)
   crowded:step(126+i/30,1/30)
@@ -442,14 +513,19 @@ assert(mic.rms == 10 and mic.state == "listening")
 local loud=pcm(1900,700)
 chunk=loud:sub(1,150); mic:poll(1,sound_tank)
 assert(#sound_tank.food==0)
-chunk=loud:sub(151); mic:poll(1.02,sound_tank)
+chunk=loud:sub(151); mic:poll(1,sound_tank)
 assert(sound_tank.feeds==1 and sound_tank.last_feed=="sound")
-for i=1,100 do sound_tank:step(1.02+i/30,1/30) end
+sound_tank:step(1.09,0.09)
+chunk=pcm(9,700); mic:poll(1.095,sound_tank)
+chunk=loud; mic:poll(1.099,sound_tank)
+assert(sound_tank.feeds==1, "99 ms is too early for the next clap")
+chunk=pcm(9,700); mic:poll(1.0995,sound_tank)
+chunk=loud; mic:poll(1.1,sound_tank)
+assert(sound_tank.feeds==2 and sound_tank.fed_at==1.1, "a new clap at 100 ms should feed")
+for i=1,60 do sound_tank:step(2+i/30,1/30) end
 chunk=loud; mic:poll(5,sound_tank)
-assert(sound_tank.feeds==1, "sustained noise repeatedly fed fish")
-chunk=pcm(9,700); mic:poll(5.1,sound_tank)
-chunk=loud; mic:poll(5.2,sound_tank)
-assert(sound_tank.feeds==2)
+assert(sound_tank.feeds==2, "sustained noise repeatedly fed fish")
+
 mic:set(0); mic:poll(15,sound_tank)
 assert(starts==1 and stops==1 and mic.state=="off")
 i2s.start=function() error("busy") end

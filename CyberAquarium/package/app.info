@@ -16,4 +16,4 @@ description_zh_cn = 可网页配置的霓虹字符鱼缸，支持定时、摇晃
 description_zh_tw = 可在網頁設定的霓虹字元魚缸，支援定時、搖晃和聲控餵食
 description_zh_hant = 可在網頁設定的霓虹字元魚缸，支援定時、搖晃和聲控餵食
 description_en = Neon ASCII fish, web settings and feeding by timer, motion or sound
-version = 0.2.5
+version = 0.2.9
