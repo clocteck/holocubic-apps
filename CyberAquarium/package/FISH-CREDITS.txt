@@ -1,0 +1,17 @@
+B1 Blue Dart and B2 Pink Tetra use the short printable fish strings in
+POWER-PILL/ASCII-Aquarium v2.39, fishSpecies[]. The Lua animation uses the
+character spacing and the vertical wave shown in the selection preview.
+https://github.com/POWER-PILL/ASCII-Aquarium/blob/ea7d01b33e04c1af5149996f84414aa44f9c0e38/ASCII_Aquarium_CYD/ASCII_Aquarium_CYD_2.39.ino#L1212-L1225
+
+A4 is adapted from the add_old_fish() sprites in Asciiquarium.
+https://github.com/cmatsuoka/asciiquarium
+Copyright (C) 2003 Kirk Baucom. The upstream credits Joan Stark for most
+ASCII art and Claudio Matsuoka for additions to the species collection.
+Upstream license: GPL-2.0-or-later. The adapted glyphs are distributed
+here under GPL-3.0, as permitted by that license.
+
+B4 uses the three rows, tail characters and bitmap glyphs of the second
+kFishStyles entry in orange-sy/holocubic-s3-flash (GPL-3.0).
+https://github.com/orange-sy/holocubic-s3-flash/blob/a2e7272d7557a2aea41955b155e3c3ed73546a03/source/AIO_Firmware_PIO/src/app/aquarium/aquarium.cpp
+Both compact fish fonts can be rebuilt with src/build_xtail_font.py.
+See LICENSE for the GPL-3.0 terms.

@@ -3,7 +3,7 @@
 local aquarium = dofile("CyberAquarium/package/aquarium.lua")
 math.randomseed(42)
 
-assert(math.abs((aquarium.bottom - aquarium.waterline) / (aquarium.bottom - aquarium.top) - 0.9) < 0.001)
+assert(math.abs((aquarium.bottom - aquarium.waterline) / (aquarium.bottom - aquarium.top) - 0.75) < 0.001)
 local flat = aquarium.new()
 for i = 1, 24 do
   flat:orient(0, 0)
@@ -25,15 +25,64 @@ assert(math.abs(flat:surface(flat.right) - flat:surface(flat.left)) < 0.1,
   "water did not settle level after returning to rest")
 
 local idle = aquarium.new()
-assert(#idle.fish == 5, "the tank should have two large fish and three small fish")
-local large = 0
-for _, fish in ipairs(idle.fish) do
-  local rows = #fish.species.right[1]
-  assert(rows == 1 or rows == 3)
-  if rows == 3 then large = large + 1 end
+local chosen = {}
+for _, fish in ipairs(idle.fish) do chosen[fish.id] = fish end
+assert(#idle.fish == 4 and chosen.blue_dart and chosen.pink_tetra and chosen.plume and chosen.x_tail)
+assert(chosen.blue_dart.species.right[1][1] == ">)))'>" and chosen.blue_dart.color == 0x0096FF)
+assert(chosen.pink_tetra.species.right[1][1] == ">(')>" and chosen.pink_tetra.color == 0xFF9EC8)
+assert(#chosen.plume.species.right[1] == 5 and chosen.plume.color == 0x62DBCF)
+assert(chosen.x_tail.species.right[1][2] == "X<((o)>" and chosen.x_tail.species.left[1][2] == "<(o))>X")
+assert(chosen.x_tail.species.right[2][2] == "x<((o)>" and chosen.x_tail.species.half_width == 31.5 and chosen.plume.species.half_width == 36)
+
+
+-- A brief rest keeps the full tilt. On a parked device the new neutral
+-- position is learned gradually, even if orientation events stop arriving.
+local parked = aquarium.new()
+parked:orient(7,24)
+for i=1,200 do parked:step(i/10,0.1) end
+local flat_delta = function(t) return t:surface(t.right)-t:surface(t.left) end
+local slope20=flat_delta(parked)
+assert(slope20>48 and math.abs(parked.neutral_pitch)<0.00001)
+for i=201,250 do parked:step(i/10,0.1) end
+assert(flat_delta(parked)>10 and flat_delta(parked)<slope20-10)
+for i=251,650 do parked:step(i/10,0.1) end
+assert(math.abs(flat_delta(parked))<0.2)
+local neutral=parked.neutral_pitch
+parked:orient(7,8)
+for i=651,675 do parked:step(i/10,0.1) end
+assert(parked.neutral_pitch==neutral and flat_delta(parked)<-25, "moving should immediately tilt against the learned zero")
+local moving=aquarium.new()
+for i=1,600 do
+  moving:orient(0,20+math.sin(i*0.06)*4)
+  moving:step(i/10,0.1)
 end
-assert(large == 2)
-assert(idle.fish[1].species == idle.fish[2].species, "large fish should use one design")
+assert(moving.neutral_pitch==0, "motion should suspend calibration")
+local knocked=aquarium.new()
+knocked:orient(0,20)
+for i=1,360 do
+  knocked:sample(i%99==0 and 3000 or 0,0,4096,i,i/10)
+  knocked:step(i/10,0.1)
+end
+assert(knocked.neutral_pitch==0, "raw motion should interrupt the idle wait")
+
+-- Identical bubbles with opposite tilt or opposite acceleration move in opposite
+-- horizontal directions. In each case buoyancy opposes the pull on the food.
+local function bubble_after(pitch, impulse)
+  local t=aquarium.new()
+  t:orient(0,pitch)
+  for i=1,15 do t:step(i/30,1/30) end
+  local b={x=160,y=195,phase=1.7,r=3,speed=22}
+  t.bubbles={b}
+  t:sample(0,0,4096,1,0.5)
+  t:sample(impulse,0,4096,2,0.51)
+  for i=16,27 do t:step(i/30,1/30) end
+  assert(b.y<195)
+  return b.x
+end
+local bx=bubble_after(0,0)
+assert(bubble_after(-28,0)<bx-3 and bubble_after(28,0)>bx+3)
+assert(bubble_after(0,5200)<bx-4 and bubble_after(0,-5200)>bx+4)
+
 local extreme = aquarium.new()
 for i = 1, 24 do
   extreme:orient(0, -55)
@@ -69,20 +118,53 @@ assert(vertical.fish[1].y < idle.fish[1].y)
 assert(math.abs((vertical:surface(306)+vertical:surface(14))*0.5 - aquarium.waterline) < 3)
 assert(#right.food == 0 and #left.food == 0)
 local automatic = aquarium.new()
+for _, f in ipairs(automatic.fish) do f.next_bite=math.huge end
 local scheduled = automatic.next_feed
 assert(scheduled >= 30 and scheduled <= 60)
 automatic:step(scheduled - 0.06, 0.06)
 assert(#automatic.food == 0)
 automatic:step(scheduled, 0.06)
-assert(#automatic.food >= 2 and #automatic.food <= 5, "timed feeding did not drop a random portion")
-assert(automatic.food[1].radius ~= automatic.food[2].radius, "food should have different circle sizes")
+assert(#automatic.food == 1, "automatic feed should start with a single falling pellet")
 assert(automatic.next_feed - scheduled >= 30 and automatic.next_feed - scheduled <= 60)
-local amounts = {}
-for i = 1, 20 do
-  automatic:feed(i * 60)
+local reversed, neighbours = false, false
+local function watch_pour(t, start)
+  local pour = t.pour
+  assert(pour.span==50, "each feeding must use a 50-pixel surface interval")
+  local expected = pour.count
+  local left, right = pour.left, pour.left + pour.span
+  local last, prev_x, last_drop = #t.food, t.food[#t.food].x, start
+  assert(prev_x >= left and prev_x <= right and expected >= 3 and expected <= 6)
+  for i=1,24 do
+    local now = start + i/30
+    t:step(now, 1/30)
+    if #t.food > last then
+      assert(#t.food == last+1 and now-last_drop >= 0.03, "separate pellets should arrive over time")
+      local p = t.food[#t.food]
+      assert(p.speed>=8 and p.speed<=16)
+      assert(p.x >= left-1 and p.x <= right+1 and p.y < t:surface(p.x))
+      reversed = reversed or p.x < prev_x
+      neighbours = neighbours or math.abs(p.x-prev_x) < 3
+      last, prev_x, last_drop = #t.food, p.x, now
+    end
+  end
+  assert(t.pour == nil and #t.food == expected and last_drop-start <= 0.8)
+  for _, p in ipairs(t.food) do assert(not p.airborne, "food should reach calm water within 0.8 s") end
+end
+
+watch_pour(automatic, scheduled)
+assert(#automatic.food >= 3 and #automatic.food <= 6)
+assert(automatic.food[1].radius ~= automatic.food[2].radius)
+local amounts, starts = {}, {}
+for i=1,60 do
+  automatic.food = {}
+  local now=i*60 + 120
+  assert(automatic:feed(now))
+  starts[math.floor(automatic.food[1].x)] = true
+  watch_pour(automatic,now)
   amounts[#automatic.food] = true
 end
-assert(next(amounts, next(amounts)) ~= nil, "every feed had the same portion")
+assert(amounts[3] and amounts[4] and amounts[5] and amounts[6] and next(starts,next(starts)))
+assert(reversed and neighbours, "independent drops should sometimes reverse or land close together")
 
 local tank = aquarium.new()
 local seq = 0
@@ -100,17 +182,25 @@ tank:sample(-5200, 0, 4200, seq, 0.88)
 assert(#tank.food == 0, "duplicate sample counted twice")
 raw(-5200, 0, 4200, 0.94)
 local portion = #tank.food
-assert(portion >= 2 and portion <= 5, "shake did not drop one portion")
+assert(portion == 1 and tank.food[1].airborne, "shake should start a pour")
 assert(tank.slosh >= 18, "shake should make a prominent wave")
 raw(5200, 0, 4200, 1)
 raw(-5200, 0, 4200, 1.06)
 assert(#tank.food == portion and tank.fed_at == 0.94, "cooldown dropped another portion")
+tank.next_feed = math.huge
 local fish = tank.fish[1]
 local pellet = tank.food[1]
-pellet.x, pellet.y = fish.x, fish.y
+pellet.x, pellet.y, pellet.airborne = fish.x+fish.species.half_width-3, fish.y, false
 tank:step(1.12, 0.06)
-assert(#tank.food < portion and fish.spark > 1.12, "fish did not eat overlapping food")
-for i=20, 230 do
+assert(tank.food[1] == pellet, "a fresh pellet disappeared on contact")
+pellet.age = 12
+pellet.x, pellet.y, pellet.vx, pellet.vy = fish.x+fish.species.half_width-3, fish.y, 0, 0
+tank.kick_x, tank.kick_y = 0, 0
+fish.next_bite = 0
+tank.next_bite = 0
+tank:step(1.18, 0.06)
+assert(tank.food[1] ~= pellet and fish.spark > 1.18, "fish did not eat mature food")
+for i=20, 620 do
   local time = i*0.06
   tank:orient(math.sin(time)*25, math.cos(time)*35)
   tank:step(time, 0.06)
@@ -120,10 +210,10 @@ for i=20, 230 do
   end
 end
 assert(#tank.food == 0, "food did not expire")
-raw(5200, 0, 4200, 14.12)
-raw(-5200, 0, 4200, 14.18)
-raw(5200, 0, 4200, 14.24)
-assert(#tank.food >= 2 and #tank.food <= 5, "new shake after cooldown did not drop food")
+raw(5200, 0, 4200, 38.12)
+raw(-5200, 0, 4200, 38.18)
+raw(5200, 0, 4200, 38.24)
+assert(#tank.food == 1 and tank.food[1].airborne, "new shake after cooldown did not start a pour")
 local colors = {}
 for _, fish in ipairs(idle.fish) do
   assert(type(fish.color) == "number" and not colors[fish.color], "each fish should get a distinct color")
@@ -138,12 +228,9 @@ for _ = 1, 20 do
   end
   assert(warm and cool, "a tank should include both orange and blue fish")
 end
+-- The selected fish keep their preview colors across restarts.
 local other = aquarium.new()
-local different = false
-for i, fish in ipairs(other.fish) do
-  different = different or fish.color ~= idle.fish[i].color
-end
-assert(different, "starting a new tank should draw a fresh palette")
+for _, fish in ipairs(other.fish) do assert(fish.color == chosen[fish.id].color) end
 
 local roaming = aquarium.new()
 local mixed_frames, changed_course = 0, false
@@ -159,4 +246,210 @@ for i = 1, 400 do
   changed_course = changed_course or roaming.fish[1].depth ~= initial_depth
 end
 assert(changed_course and mixed_frames > 360, "fish should roam independently in both directions")
-print("PASS: 90% waterline, 80px tilt, randomized fish, mixed directions, varied food sizes, feeding and bounds")
+print("PASS: 75% waterline, 80px tilt, randomized fish, mixed directions, varied food sizes, feeding and bounds")
+local function config(changes)
+  local c = {}
+  for k,v in pairs(aquarium.defaults) do c[k] = v end
+  for k,v in pairs(changes) do c[k] = v end
+  return c
+end
+
+-- Each large design must be able to eat at both walls, including the floor.
+for _, id in ipairs({"plume","x_tail"}) do
+  for _, x in ipairs({aquarium.left+5,aquarium.left+44,aquarium.right-44,aquarium.right-5}) do
+    local c = config({x_tail=0,plume=0,blue_dart=0,pink_tetra=0,interval=0})
+    c[id] = 1
+    local t = aquarium.new(c)
+    local fish = t.fish[1]
+    fish.x,fish.y=160,160
+    t.food = {{x=x,y=t.bottom-5,radius=2,speed=4,age=3,edible=0.5,phase=0,vx=0,vy=0}}
+    for i=1,360 do t:step(i/30,1/30); if t.eaten>0 then break end end
+    assert(t.eaten==1 and #t.food==0,"uneaten bottom pellet: "..id.." at "..x)
+  end
+end
+local meal = aquarium.new(config({interval=0}))
+for i=1,120 do meal:step(i/30,1/30) end
+assert(meal:feed(4))
+local portion = meal.pour.count
+for i=1,540 do
+  meal:step(4+i/30,1/30)
+  if meal.eaten==portion then break end
+end
+assert(meal.eaten==portion and #meal.food==0, "fish should finish a normal meal before food expires")
+
+local old = config({large=1,plume=0,tetra=1,crabs=2})
+old.portion, old.hunger = nil, nil
+assert(not aquarium.valid(old))
+local upgraded = aquarium.saved_config(old)
+assert(upgraded.portion==2 and upgraded.hunger==2 and upgraded.large==1 and upgraded.plume==0 and upgraded.crabs==2)
+assert(not aquarium.valid(config({portion=0})) and not aquarium.valid(config({hunger=4})))
+for tier, range in ipairs({{3,4},{3,6},{5,6}}) do
+  local counts={}
+  for seed=1,50 do
+    local sampler=aquarium.new(config({portion=tier}))
+    assert(sampler:feed(0))
+    local n=sampler.pour.count
+    assert(n>=range[1] and n<=range[2])
+    counts[n]=true
+  end
+  assert(counts[range[1]] and counts[range[2]])
+end
+
+-- One hungry fish reaches the same distant food faster at each higher setting.
+local function bite_time(tier)
+  math.randomseed(18)
+  local t=aquarium.new(config({hunger=tier,x_tail=0,plume=0,pink_tetra=0,interval=0}))
+  local f=t.fish[1]
+  f.x,f.y,f.vx,f.vy=80,135,0,0
+  t.food={{x=220,y=135,radius=2,speed=5,age=0,edible=0.5,phase=0,vx=0,vy=0}}
+  for i=1,450 do t:step(i/30,1/30); if t.eaten==1 then return i/30 end end
+  error("hunger level failed to eat")
+end
+local slow,normal,fast=bite_time(1),bite_time(2),bite_time(3)
+assert(slow>normal+0.4 and normal>fast+0.2)
+
+local preview_config = config({large=1,x_tail=0,plume=1,minnow=1,tetra=0,blue_dart=0,pink_tetra=0})
+preview_config.dart, preview_config.box, preview_config.sail = 2, 1, 1
+preview_config.blue_dart, preview_config.pink_tetra, preview_config.x_tail = nil, nil, nil
+assert(not aquarium.valid(preview_config))
+local migrated = aquarium.saved_config(preview_config)
+assert(migrated and migrated.blue_dart == 1 and migrated.pink_tetra == 1 and migrated.x_tail == 1)
+assert(migrated.plume == 1 and migrated.large == 0 and migrated.minnow == 0)
+assert(migrated.plants == preview_config.plants and migrated.interval == preview_config.interval)
+
+local empty = aquarium.new(config({x_tail=0, plume=0, blue_dart=0, pink_tetra=0, plants=0, interval=0}))
+for i=1,200 do empty:step(i/25, 0.04) end
+assert(#empty.fish == 0 and #empty.bubbles == 0 and empty.next_feed == math.huge)
+empty:configure(config({x_tail=0, plume=0, blue_dart=0, pink_tetra=0, plants=1, interval=15}))
+empty:step(8.04,0.04)
+local tip_x, tip_y = empty:plant_tip(empty.plants[1],1)
+assert(#empty.bubbles == 1 and empty.bubbles[1].x == tip_x and empty.bubbles[1].y == tip_y)
+assert(empty.next_feed == 23)
+empty:configure(config({x_tail=0, plume=0, blue_dart=0, pink_tetra=0, minnow=1, plants=0, bubbles=0}))
+assert(#empty.bubbles == 0)
+empty:configure(config({x_tail=0, plume=0, blue_dart=0, pink_tetra=0, minnow=1, plants=0, bubbles=1}))
+empty:step(15,0.04)
+local f,b = empty.fish[1], empty.bubbles[1]
+assert(b and b.y == f.y and math.abs(b.x - f.x - f.facing*(f.species.half_width - 2)) < 0.001)
+
+local populated = config({large=1,x_tail=1,plume=1,minnow=2,tetra=1,blue_dart=1,pink_tetra=2,plants=6,bubbles=12,crabs=2})
+assert(aquarium.valid(populated))
+for _, bad in ipairs({{minnow=6}, {large=4}, {interval=19}, {plants=-1}, {sound=1.5}, {bubbles=13}, {other=1}}) do
+  assert(not aquarium.valid(config(bad)))
+end
+local crowded = aquarium.new(populated)
+local first = crowded.fish[1]
+crowded:configure(populated)
+assert(#crowded.fish == 9 and #crowded.plants == 6 and crowded.fish[1] == first)
+local ids = {}
+for _, fish in ipairs(crowded.fish) do ids[fish.id] = true end
+assert(ids.blue_dart and ids.pink_tetra and ids.x_tail and ids.plume)
+for _, f in ipairs(crowded.fish) do f.next_bite=math.huge end
+crowded:feed(1,"auto")
+local first_pellet = crowded.food[1]
+for i=1,75 do crowded:step(1+i/30,1/30) end
+assert(crowded.food[1] == first_pellet and #crowded.food >= 3 and #crowded.food <= 6)
+local n = #crowded.food
+crowded:feed(4,"shake")
+assert(crowded.food[1] == first_pellet and #crowded.food == n+1)
+
+
+local at_x = first_pellet.x
+crowded:sample(0,0,4096,1,4.05)
+crowded:sample(6000,0,4096,2,4.1)
+for i=1,15 do crowded:step(4.1+i/30,1/30) end
+assert(first_pellet.x > at_x+8, "raw shake did not move old food during feeding cooldown")
+local capped = aquarium.new(config({x_tail=0,plume=0,blue_dart=0,pink_tetra=0,interval=0}))
+for i=1,850 do
+  local now=i/30
+  capped:feed(now,"shake")
+  capped:step(now,1/30)
+  assert(#capped.food <= 36)
+end
+assert(#capped.food >= 34 and #capped.food <= 36)
+for i=1,1500 do
+  crowded:orient(math.sin(i/37)*45,math.cos(i/40)*40)
+  crowded:step(126+i/30,1/30)
+  assert(#crowded.bubbles <= 12 and #crowded.food <= 36)
+  for _, f2 in ipairs(crowded.fish) do
+    assert(f2.x-f2.species.half_width >= crowded.left and f2.y-f2.species.half_height >= crowded:surface(f2.x))
+  end
+end
+
+-- Put two opposite swimmers on intersecting headings with their fins at
+-- different depths. They should cross naturally without being pushed apart.
+local pass_tank = aquarium.new(config({x_tail=0,plume=0,interval=0}))
+local a,b = pass_tank.fish[1], pass_tank.fish[2]
+for i,f in ipairs(pass_tank.fish) do
+  f.direction = i==1 and 1 or -1
+  f.speed, f.vx, f.vy = 24, 24*f.direction, 0
+  f.x = i==1 and 145 or 171
+  f.y = i==1 and 120 or 132
+  f.depth, f.phase, f.next_course = f.y, 0, 100
+end
+local brushed=false
+for i=1,40 do
+  pass_tank:step(i/30,1/30)
+  if math.abs(a.x-b.x)<20 and math.abs(a.y-b.y)<a.species.half_height+b.species.half_height then brushed=true end
+end
+assert(brushed and a.x>b.x, "fish should be able to pass with overlapping fin boundaries")
+
+-- Measure substantial body overlap. A passing fin or tail need not trigger avoidance.
+local function check_spacing(c, max_fraction)
+  local t = aquarium.new(c)
+  local overlap = 0
+  for i=1,2400 do
+    local sec=i/30
+    t:orient(17*math.sin(sec/6),22*math.sin(sec/4))
+    t:step(sec,1/30)
+    local touching=false
+    for a=1,#t.fish-1 do
+      for b=a+1,#t.fish do
+        local f,g=t.fish[a],t.fish[b]
+        if math.abs(f.x-g.x)<0.5*(f.species.half_width+g.species.half_width) and
+           math.abs(f.y-g.y)<0.5*(f.species.half_height+g.species.half_height) then
+          touching=true
+        end
+      end
+    end
+    if touching then overlap=overlap+1 end
+  end
+  assert(t.feeds>=4 and overlap/2400 < max_fraction, "frequent sprite overlap: "..overlap)
+end
+math.randomseed(42)
+check_spacing(config({interval=15}),0.15)
+local full = config({large=1,minnow=2,tetra=1,pink_tetra=2,interval=15})
+check_spacing(full,0.40)
+
+local Mic = dofile("CyberAquarium/package/microphone.lua")
+local mic = Mic.new()
+local sound_tank = aquarium.new(config({interval=0}))
+local chunk = ""
+local starts, stops = 0, 0
+i2s = {MODE_MASTER=1, MODE_RX=2, CHANNEL_ONLY_LEFT=1, FORMAT_I2S=1,
+  start=function() starts=starts+1 end, stop=function() stops=stops+1 end,
+  read=function(_,_,wait) assert(wait==0); return chunk end}
+local function pcm(amp, dc)
+  return (string.pack("<i4i4", (dc + amp)*65536, (dc - amp)*65536)):rep(64)
+end
+mic:set(2)
+chunk=pcm(10,700)
+mic:poll(0,sound_tank); mic:poll(0.5,sound_tank)
+assert(mic.rms == 10 and mic.state == "listening")
+local loud=pcm(1900,700)
+chunk=loud:sub(1,150); mic:poll(1,sound_tank)
+assert(#sound_tank.food==0)
+chunk=loud:sub(151); mic:poll(1.02,sound_tank)
+assert(sound_tank.feeds==1 and sound_tank.last_feed=="sound")
+for i=1,100 do sound_tank:step(1.02+i/30,1/30) end
+chunk=loud; mic:poll(5,sound_tank)
+assert(sound_tank.feeds==1, "sustained noise repeatedly fed fish")
+chunk=pcm(9,700); mic:poll(5.1,sound_tank)
+chunk=loud; mic:poll(5.2,sound_tank)
+assert(sound_tank.feeds==2)
+mic:set(0); mic:poll(15,sound_tank)
+assert(starts==1 and stops==1 and mic.state=="off")
+i2s.start=function() error("busy") end
+mic:set(3); mic:poll(16,sound_tank)
+assert(mic.state=="busy" and stops==1)
+print("PASS: selectable species, bounds, bubble origins, shake inertia, feeding pace and recoil-safe RMS feeding")

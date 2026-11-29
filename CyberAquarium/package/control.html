@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>赛博鱼缸 · 设置</title>
+<style>
+:root{color-scheme:dark;background:#070d12;color:#e7f4f2;font:16px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}body{max-width:680px;margin:0 auto;padding:18px 16px 30px}
+h1,h2,p{margin:0}h1{font-size:1.65rem;letter-spacing:.05em}h2,legend{font-size:1.06rem;font-weight:650}
+header{border-bottom:1px solid #34505a;padding-bottom:12px}header p,legend small{color:#93afb9;font-size:.87rem}
+legend small{font-weight:400;margin-left:.4em}
+.feed-grid{display:grid;column-gap:20px}
+@media(min-width:520px){.feed-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+fieldset{min-width:0;border:0;padding:0;margin:15px 0}legend{color:#7be1d8;padding:0}
+.row{min-height:40px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #1f313a;padding:5px 0}
+.row label{flex:1}.row code{color:#a6cad0;font:13px/1 monospace;white-space:pre}
+label[for="blue_dart"]+code{color:#0096ff}label[for="pink_tetra"]+code{color:#ff9ec8}
+label[for="plume"]+code{color:#62dbcf}label[for="x_tail"]+code{color:#ffb077}
+select,button{font:inherit;border-radius:6px;border:1px solid #3a5863;background:#10212a;color:inherit;padding:5px 9px}
+select:focus-visible,button:focus-visible{outline:2px solid #73e5dc;outline-offset:2px}button:disabled{opacity:.55}
+button{background:#86e7db;color:#08221e;font-weight:650;padding:9px 22px;cursor:pointer}
+footer{display:flex;align-items:center;flex-wrap:wrap;gap:12px}output{font-size:.9rem;color:#a9d6ce}
+#live{font-variant-numeric:tabular-nums;margin-top:5px}
+@media(max-width:350px){body{padding:18px 12px}.row code{font-size:11px}}
+</style>
+</head>
+<body>
+<header><h1>赛博鱼缸</h1><p id="live">正在连接鱼缸…</p></header>
+<form id="controls">
+<fieldset disabled id="feeding"><legend>投喂</legend><div class="feed-grid">
+<div class="row"><label for="interval">自动间隔</label><select id="interval"><option value="-1">随机 30–60 秒</option><option value="15">15 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="120">2 分钟</option><option value="300">5 分钟</option><option value="0">关闭</option></select></div>
+<div class="row"><label for="sound">声控灵敏度</label><select id="sound"><option value="0">关闭</option><option value="1">低</option><option value="2">中</option><option value="3">高</option></select></div>
+<div class="row"><label for="portion">出粮量</label><select id="portion"><option value="1">少 · 3–4 粒</option><option value="2">中 · 3–6 粒</option><option value="3">多 · 5–6 粒</option></select></div>
+<div class="row"><label for="hunger">饥饿程度</label><select id="hunger"><option value="3">高</option><option value="2">中</option><option value="1">低</option></select></div>
+</div></fieldset>
+<fieldset disabled id="small"><legend>小鱼 <small>最多 6 条</small></legend></fieldset>
+<fieldset disabled id="big"><legend>大鱼 <small>最多 3 条</small></legend></fieldset>
+
+<fieldset disabled id="scene"><legend>缸景</legend></fieldset>
+<footer><button type="submit" id="save" disabled>保存设置</button><output role="status" id="notice"></output></footer>
+</form>
+<script>
+"use strict";
+const groups = {
+  small: [
+    ["blue_dart","蓝箭",">)))'>"], ["pink_tetra","粉灯",">(')>"],
+    ["minnow","小银鱼","><-o>"], ["tetra","灯鱼","><:o>"]
+  ],
+  big: [
+    ["plume","羽纹鱼","      \\:.   \n\\;, ,;\\\\\\,  \n \\\\;;:::::o>\n //;;:::::/ \n/;'  '///'  "],
+    ["x_tail","宽身叉尾鱼","/  /\\  \nX<((o)>\n\\  \\/  "],
+    ["large","经典大鱼","><(::o )>"]
+  ],
+  scene: [["plants","水草（丛）",6],["bubbles","气泡上限",12],["crabs","线条螃蟹",2]]
+};
+const byId = id => document.getElementById(id);
+const fields = ["interval","sound","portion","hunger"];
+const fishLimits = {small:6,big:3};
+for (const [group, entries] of Object.entries(groups)) {
+  for (const [id,name,extra] of entries) {
+    const row = document.createElement("div"); row.className = "row";
+    const label = document.createElement("label"); label.htmlFor = id; label.textContent = name; row.append(label);
+    if (group !== "scene") {
+      const glyph = document.createElement("code"); glyph.textContent = extra; glyph.setAttribute("aria-hidden","true"); row.append(glyph);
+    }
+    const select = document.createElement("select"); select.id = id;
+    for (let n=0; n <= (fishLimits[group] || extra); n++) select.add(new Option(String(n),String(n)));
+    row.append(select); byId(group).append(row); fields.push(id);
+  }
+}
+function updateLimits() {
+  for (const [group, cap] of Object.entries(fishLimits)) {
+    const values = groups[group].map(([id]) => byId(id));
+    const sum = values.reduce((total,s) => total + Number(s.value),0);
+    for (const s of values) for (const o of s.options) o.disabled = Number(o.value) > cap - sum + Number(s.value);
+  }
+}
+let revision, token, busy = false, dirty = false;
+const micLabels = {off:"声控已关",busy:"麦克风忙，稍后重试",unavailable:"麦克风不可用",listening:"监听中"};
+const feedLabels = {shake:"摇晃",sound:"声音",auto:"定时"};
+function showState(s, fill) {
+  if (fill) {
+    for (const key of fields) byId(key).value = String(s.config[key]);
+    revision = s.revision; token = s.token; updateLimits();
+    for (const f of document.querySelectorAll("fieldset")) f.disabled = false;
+    byId("save").disabled = false;
+  }
+  const audio = micLabels[s.mic] || "声控待机";
+  byId("live").textContent = "缸内 "+s.food+" 粒 · 已吃 "+s.eaten+" 粒 · "+audio;
+  byId("live").title = (feedLabels[s.last_feed] ? "上次投喂："+feedLabels[s.last_feed]+" · " : "")+"RMS "+s.rms;
+}
+async function refresh() {
+  if (busy) return;
+  try {
+    const r = await fetch("state",{cache:"no-store"});
+    if (!r.ok) throw Error();
+    const s = await r.json();
+    if (!busy) showState(s, revision === undefined || (!dirty && (revision !== s.revision || token !== s.token)));
+  } catch { byId("live").textContent = "鱼缸暂时离线，正在重连…"; }
+}
+byId("controls").addEventListener("change", () => { dirty = true; updateLimits(); byId("notice").textContent = "有未保存的改动"; });
+byId("controls").addEventListener("submit", async e => {
+  e.preventDefault(); if (busy || !token) return;
+  busy = true; byId("save").disabled = true;
+  for (const f of document.querySelectorAll("fieldset")) f.disabled = true;
+  const config = Object.fromEntries(fields.map(k => [k,Number(byId(k).value)]));
+  try {
+    const r = await fetch("settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({config,revision,token})});
+    if (r.status === 409 || r.status === 403) {
+      dirty = false; revision = undefined;
+      throw Error("鱼缸设置已更新，请按最新设置重新选择。");
+    }
+    if (!r.ok) throw Error("保存失败，请检查设备和 SD 卡后重试。");
+    showState(await r.json(),true); dirty = false; byId("notice").textContent = "已保存，鱼缸已更新";
+  } catch (err) { byId("notice").textContent = err.message || "连接失败"; }
+  finally {
+    busy = false;
+    for (const f of document.querySelectorAll("fieldset")) f.disabled = revision === undefined;
+    byId("save").disabled = revision === undefined;
+    if (revision === undefined) refresh();
+  }
+});
+async function poll() {
+  if (!document.hidden) await refresh();
+  setTimeout(poll,1800);
+}
+poll();
+</script>
+</body></html>

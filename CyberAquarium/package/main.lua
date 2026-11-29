@@ -2,7 +2,10 @@
 local current = assert(app.current(), "Cyber Aquarium requires the Cubic app launcher")
 local directory = assert(current.entry:match("^(.*)/[^/]+$"), "Cannot find app directory")
 local Aquarium = dofile(directory .. "/aquarium.lua")
-local tank = Aquarium.new()
+local web = dofile(directory .. "/web.lua").new(directory, Aquarium)
+local mic = dofile(directory .. "/microphone.lua").new()
+local tank = Aquarium.new(web.config)
+mic:set(web.config.sound)
 local FRAME_MS = 33
 
 local root = lv_scr_act()
@@ -14,31 +17,34 @@ lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE)
 local canvas = assert(lv_canvas_create(root, 320, 240, LV_IMG_CF_TRUE_COLOR))
 lv_obj_set_pos(canvas, 0, 0)
 local font = assert(lv_font_load(directory .. "/aquarium-ascii.bin"))
-local descriptors = {}
-local function draw(x, y, text, color)
-  local dsc = descriptors[color]
+local xtail_font = assert(lv_font_load(directory .. "/x-tail.bin"))
+local plume_font = assert(lv_font_load(directory .. "/plume-small.bin"))
+local descriptors, xtail_descriptors, plume_descriptors = {}, {}, {}
+local function draw(x, y, text, color, cache, face)
+  cache = cache or descriptors
+  local dsc = cache[color]
   if not dsc then
-    dsc = { font_handle = font, color = color }
-    descriptors[color] = dsc
+    dsc = { font_handle = face or font, color = color }
+    cache[color] = dsc
   end
   x = math.floor(x + 0.5)
   lv_canvas_draw_text(canvas, x, math.floor(y + 0.5), 320 - x, text, dsc)
 end
 
-local function circle(x, y, radius, color)
-  lv_canvas_draw_arc(canvas, math.floor(x + 0.5), math.floor(y + 0.5), radius, 0, 360, color, 255, 1)
+local function circle(x, y, radius, color, width)
+  lv_canvas_draw_arc(canvas, math.floor(x + 0.5), math.floor(y + 0.5), radius, 0, 360, color, 255, width or 1)
 end
 
 local water = {"---", "---", "--~", "~~~", "~--", "---"}
 local surface_group_width = Aquarium.glyph_width * 3
 local surface_groups = math.floor((tank.right - tank.left) / surface_group_width)
 local surface_start = (tank.left + tank.right - surface_groups * surface_group_width) / 2
-local bubble_x = {65, 178, 274}
-local bubble_radii = {3, 5, 4}
-local kelp_roots = {{57, 35}, {159, 28}, {257, 32}}
+
+
 local stem_style = {color = 0x56996A, width = 2}
 
 local function kelp_blade(x, height, phase, direction)
+  x = math.floor(x + 0.5)
   local y = tank.bottom - 2
   local bend = math.sin(tank.time * 1.8 + phase) * 4 + tank.flow_x * 3 + direction * 2
   local lower_x = math.floor(x + bend * 0.2 + 0.5)
@@ -49,6 +55,70 @@ local function kelp_blade(x, height, phase, direction)
   lv_canvas_draw_line(canvas, {x, y, lower_x, lower_y, upper_x, upper_y, tip_x, y - height}, 4, stem_style)
   lv_canvas_draw_line(canvas, lower_x, lower_y, lower_x - direction * 6, lower_y - 6, 0x427C56, 255, 2)
   lv_canvas_draw_line(canvas, upper_x, upper_y, upper_x + direction * 5, upper_y - 5, 0x75AC7D, 255, 2)
+end
+
+local crab_style = {color=0xF28A78, width=1}
+local function crab(index, now)
+  local phase = now * 0.68 + 2.5 * index
+  local x = math.floor(160 + math.sin(phase * 0.29 + index) * 120)
+  local y = tank.bottom - 5
+  local stride = math.floor(math.sin(phase * 5) * 2 + 0.5)
+  local function line(x1,y1,x2,y2)
+    lv_canvas_draw_line(canvas, x+x1, y+y1, x+x2, y+y2, crab_style.color, 255, 1)
+  end
+  lv_canvas_draw_line(canvas, {x-7,y-4,x-5,y-7,x+5,y-7,x+7,y-4,x+4,y,x-4,y,x-7,y-4}, 7, crab_style)
+  for d = -1, 1, 2 do
+    line(d*3,-7,d*4,-10)
+    line(d*6,-5,d*11,-9)
+    line(d*11,-9,d*13,-12)
+    line(d*11,-9,d*10,-12)
+    for j = 1, 3 do
+      local knee = d*(7 + j*2)
+      line(d*5,-4+j,knee,-3+j)
+      line(knee,-3+j,knee+d*2+stride,1+j)
+    end
+  end
+end
+
+local function draw_fish(fish, now)
+  local kind = fish.species
+  local facing_right = fish.facing > 0
+  local frames = facing_right and kind.right or kind.left
+  local left = fish.x - kind.half_width
+  local top = fish.y - kind.half_height
+  if kind.wave then
+    local body = frames[1][1]
+    for column = 1, #body do
+      local dy = math.sin(now * 5.6 + fish.phase + (column - 1) * 0.85) * 1.5
+      draw(left + (column - 1) * 8, top + dy, body:sub(column, column), fish.color)
+    end
+  elseif kind.fin_color then
+    local stroke = math.sin(now * 5.4 + fish.phase)
+    local frame = frames[stroke > 0.15 and 2 or 1]
+    for row, letters in ipairs(frame) do
+      for column = 1, #letters do
+        local ch = letters:sub(column, column)
+        if ch ~= " " then
+          local tail_column = facing_right and column or #letters - column + 1
+          local dy = tail_column == 1 and stroke * 3 or tail_column == 2 and stroke * 1.1 or 0
+          local color = (row ~= 2 or tail_column == 1) and kind.fin_color or fish.color
+          if ch == "o" then
+            color = 0xEAFAFF
+            if fish.spark > now then ch = "O" end
+          end
+          draw(left + (column - 1) * kind.advance, fish.y - 14.5 + (row - 1) * kind.row_height + dy,
+            ch, color, xtail_descriptors, xtail_font)
+        end
+      end
+    end
+  else
+    local frame = frames[1 + math.floor(now * 5 + fish.phase) % #frames]
+    local compact = fish.id == "plume"
+    for row, letters in ipairs(frame) do
+      draw(left, top + (row - 1) * kind.row_height, letters, fish.color,
+        compact and plume_descriptors or descriptors, compact and plume_font or font)
+    end
+  end
 end
 
 local function render()
@@ -63,50 +133,46 @@ local function render()
     local glyph = water[1 + (i + math.floor(now * 3)) % #water]
     draw(x, y - 8, glyph, 0x2ABFDE)
   end
-  for i, origin in ipairs(bubble_x) do
-    local radius = bubble_radii[i]
-    local y = 213 - (now * (23 + i * 3) + i * 45) % 182
-    local x = origin + math.sin(now * 1.8 + i + y * 0.06) * 5
-    x = x - tank.flow_x * (213 - y) * 0.18
-    if x >= 15 and x <= 299 and y > tank:surface(x) + radius + 2 then
-      circle(x, y, radius, 0x469CFF)
-    end
+  for _, b in ipairs(tank.bubbles) do
+    circle(b.x, b.y, b.r, 0x469CFF)
   end
 
-  for i, root in ipairs(kelp_roots) do
-    local x, height = root[1], root[2]
+  for i, plant in ipairs(tank.plants) do
+    local x, height = plant.x, plant.height
     kelp_blade(x - 4, height, i * 1.3, -1)
     kelp_blade(x + 4, height - 9, i * 1.3 + 0.9, 1)
   end
 
+  for i = 1, tank.config.crabs do crab(i, now) end
+
   for _, fish in ipairs(tank.fish) do
-    local kind = fish.species
-    local frames = fish.facing > 0 and kind.right or kind.left
-    local frame = frames[1 + math.floor(now * 5 + fish.phase) % #frames]
-    for row, text in ipairs(frame) do
-      local y = fish.y - kind.half_height + (row - 1) * Aquarium.fish_row_height
-      draw(fish.x - kind.half_width, y, text, fish.color)
-    end
+    draw_fish(fish, now)
     if fish.spark > now then
-      local x = fish.x + fish.facing * kind.half_width - 3
-      draw(x, fish.y - 15, "*", 0xFFECA2)
+      draw(fish.spark_x-4, fish.spark_y-10, "*", 0xFFECA2)
     end
   end
   for _, pellet in ipairs(tank.food) do
-    circle(pellet.x, pellet.y, pellet.radius, 0xFFDC40)
+    circle(pellet.x, pellet.y, pellet.radius, 0xFFDC40, 2)
   end
 
   lv_canvas_frame_end(canvas)
 end
 
 local timer
+local stopped = false
 local function stop()
+  if stopped then return end
+  stopped = true
+  mic:stop()
+  web:close()
   if timer then
     timer:unregister()
     timer = nil
   end
   app.on("imu", nil)
   lv_obj_del(canvas)
+  lv_font_free(plume_font)
+  lv_font_free(xtail_font)
   lv_font_free(font)
 end
 
@@ -117,17 +183,20 @@ local function tick()
     return
   end
   local now_ms = millis()
-  local dt = math.min(math.max((now_ms - last_ms) / 1000, 0), 0.16)
+  local elapsed = ((now_ms - last_ms) & 0x7fffffff) / 1000
+  local dt = math.min(elapsed, 0.16)
   last_ms = now_ms
-  local now = tank.time + dt
+  local now = tank.time + elapsed
   if imu and imu.raw then
     local ax, ay, az, _, _, _, _, seq = imu.raw()
     tank:sample(ax, ay, az, seq, now)
   end
-  tank:step(now, dt)
+  mic:poll(now, tank)
+  tank:step(now, dt, elapsed)
   render()
 end
 
+web:start(tank, mic)
 render()
 app.on("imu", function(_, roll, pitch)
   tank:orient(roll, pitch)

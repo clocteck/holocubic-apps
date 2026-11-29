@@ -1,0 +1,75 @@
+-- SPDX-License-Identifier: GPL-3.0-only
+local Web = {}
+Web.__index = Web
+
+local function decode(raw)
+  if type(raw) == "string" and #raw <= 2048 then
+    local ok, value = pcall(sjson.decode, raw)
+    if ok and type(value) == "table" then return value end
+  end
+end
+
+function Web.new(directory, aquarium)
+  local self = setmetatable({directory=directory, aquarium=aquarium, routes={},
+    config=aquarium.defaults, revision=0, base=app.route_base(), token=tostring(tmr.now()).."-"..math.random(0x7fffffff)}, Web)
+  -- Write alternate slots. An interrupted SD write leaves the previous settings available.
+  for slot = 0, 1 do
+    local saved = decode(file.getcontents(self:path(slot)))
+    local config = saved and aquarium.saved_config(saved.config)
+    if config and type(saved.revision) == "number" and saved.revision % 2 == slot
+       and saved.revision > self.revision then
+      self.revision, self.config = saved.revision, config
+    end
+  end
+  return self
+end
+
+function Web:path(slot)
+  return self.directory .. "/settings." .. slot .. ".json"
+end
+
+local function response(body, status)
+  return {status=status or "200 OK", type="application/json; charset=utf-8",
+    headers={["Cache-Control"]="no-store"}, body=sjson.encode(body)}
+end
+
+function Web:register(method, suffix, handler)
+  local path = self.base .. suffix
+  local err = httpd.dynamic(method, path, handler)
+  assert(not err, tostring(err))
+  self.routes[#self.routes + 1] = {method, path}
+end
+
+function Web:start(tank, mic)
+  local function state()
+    return {version="0.2.5", config=self.config, revision=self.revision, token=self.token, mic=mic.state,
+      rms=math.floor(mic.rms + 0.5), feeds=tank.feeds, last_feed=tank.last_feed,
+      fish=#tank.fish, eaten=tank.eaten, food=#tank.food, bubbles=#tank.bubbles}
+  end
+  httpd.start({webroot=self.directory, auto_index=httpd.INDEX_NONE, max_handlers=64})
+  self:register(httpd.GET, "/", function()
+    return {type="text/html; charset=utf-8", status="200 OK", headers={["Cache-Control"]="no-store"},
+      body=assert(file.getcontents(self.directory .. "/control.html"))}
+  end)
+  self:register(httpd.GET, "/state", function() return response(state()) end)
+  self:register(httpd.POST, "/settings", function(req)
+    local doc = decode(req.getbody())
+    if not doc or not self.aquarium.valid(doc.config) then return response({error="invalid"}, "400 Bad Request") end
+    if doc.token ~= self.token then return response({error="expired"}, "403 Forbidden") end
+    if doc.revision ~= self.revision then return response({error="conflict"}, "409 Conflict") end
+    local revision = self.revision + 1
+    local ok = file.putcontents(self:path(revision % 2), sjson.encode({revision=revision, config=doc.config}))
+    if not ok then return response({error="storage"}, "500 Internal Server Error") end
+    self.config, self.revision = doc.config, revision
+    tank:configure(doc.config)
+    mic:set(doc.config.sound)
+    return response(state())
+  end)
+end
+
+function Web:close()
+  for _, route in ipairs(self.routes) do pcall(httpd.unregister, route[1], route[2]) end
+  self.routes = {}
+end
+
+return Web
