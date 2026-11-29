@@ -16,17 +16,32 @@ fieldset{min-width:0;border:0;padding:0;margin:15px 0}legend{color:#7be1d8;paddi
 .row label{flex:1}.row code{color:#a6cad0;font:13px/1 monospace;white-space:pre}
 label[for="blue_dart"]+code{color:#0096ff}label[for="pink_tetra"]+code{color:#ff9ec8}
 label[for="plume"]+code{color:#62dbcf}label[for="x_tail"]+code{color:#ffb077}
-select,button{font:inherit;border-radius:6px;border:1px solid #3a5863;background:#10212a;color:inherit;padding:5px 9px}
-select:focus-visible,button:focus-visible{outline:2px solid #73e5dc;outline-offset:2px}button:disabled{opacity:.55}
-button{background:#86e7db;color:#08221e;font-weight:650;padding:9px 22px;cursor:pointer}
-footer{display:flex;align-items:center;flex-wrap:wrap;gap:12px}output{font-size:.9rem;color:#a9d6ce}
+select{font:inherit;border-radius:6px;border:1px solid #3a5863;background:#10212a;color:inherit;padding:5px 9px}
+select:focus-visible{outline:2px solid #73e5dc;outline-offset:2px}
+output{font-size:.9rem;color:#a9d6ce}
+[hidden]{display:none!important}.muted{color:#93afb9;font-size:.87rem}details{margin-top:10px}summary{cursor:pointer;color:#a8d0c9}.upload{display:grid;gap:5px;margin-top:10px}.upload input{max-width:100%}
+body.realistic{background:linear-gradient(180deg,#13221e 0,#0d1716 260px,#0d1716 100%);color:#e6f1e5}
+.realistic legend{color:#b8d699}.habitat{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
+#sceneThumb{width:112px;aspect-ratio:4/3;border:1px solid #39604e;border-radius:6px;background-size:600% 100%}
+@media(max-width:540px){#sceneThumb{width:78px}.habitat .feed-grid{grid-template-columns:1fr}.habitat{grid-template-columns:1fr}#sceneThumb{justify-self:end}}
 #live{font-variant-numeric:tabular-nums;margin-top:5px}
 @media(max-width:350px){body{padding:18px 12px}.row code{font-size:11px}}
 </style>
 </head>
 <body>
-<header><h1>赛博鱼缸</h1><p id="live">正在连接鱼缸…</p></header>
+<header><h1>赛博鱼缸</h1><p id="live">正在连接鱼缸…</p><output role="status" id="notice"></output></header>
 <form id="controls">
+<fieldset disabled id="appearance"><legend>显示风格</legend>
+<div class="row"><label for="style">鱼缸风格</label><select id="style"><option value="1">线条鱼缸</option><option value="2">写实水族箱</option></select></div></fieldset>
+<fieldset disabled id="espresso" hidden><legend>水族箱</legend><div class="habitat"><div class="feed-grid">
+<div class="row"><label for="reef_bg">缸景</label><select id="reef_bg"><option value="0">启动时随机</option><option value="2">苔石浅滩</option><option value="3">密植草坪</option><option value="4">岩石小径</option><option value="5">林间束光</option><option value="6">沉木草岛</option><option value="7">暗砾孤石</option><option value="8">自定义背景</option></select></div>
+<div class="row"><label for="reef_density">鱼群密度</label><select id="reef_density"><option value="1">疏养</option><option value="2">标准</option><option value="3">密养</option></select></div>
+<div class="row"><label for="reef_air">气泡模式</label><select id="reef_air"><option value="0">关闭</option><option value="1">单气柱</option><option value="2">双气柱</option><option value="3">双气柱＋鱼嘴和随机气泡</option></select></div>
+<div class="row"><label for="reef_light">水波光影</label><select id="reef_light"><option value="0">关闭</option><option value="1">柔和</option><option value="2">明亮</option></select></div></div><div id="sceneThumb" role="img" aria-label="缸景预览"></div></div>
+<details><summary>自定义背景与鱼图</summary>
+<label class="upload">背景图片<input id="bgFile" type="file" accept="image/jpeg,image/png"></label>
+<label class="upload">鱼图 · 透明 PNG，鱼头向右<input id="fishFile" type="file" accept="image/png"></label></details></fieldset>
+<fieldset disabled id="reefGroups" hidden><legend>鱼群配置</legend><p class="muted" id="fixedSchool"></p></fieldset>
 <fieldset disabled id="feeding"><legend>投喂</legend><div class="feed-grid">
 <div class="row"><label for="interval">自动间隔</label><select id="interval"><option value="-1">随机 30–60 秒</option><option value="15">15 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="120">2 分钟</option><option value="300">5 分钟</option><option value="0">关闭</option></select></div>
 <div class="row"><label for="sound">声控灵敏度</label><select id="sound"><option value="0">关闭</option><option value="1">低</option><option value="2">中</option><option value="3">高</option></select></div>
@@ -39,8 +54,9 @@ footer{display:flex;align-items:center;flex-wrap:wrap;gap:12px}output{font-size:
 <fieldset disabled id="scene"><legend>缸景</legend>
 <div class="row"><label for="plant_style">水草品种</label><select id="plant_style"><option value="3">混种</option><option value="1">枝叶草</option><option value="2">铜钱草</option></select></div>
 </fieldset>
-<footer><button type="submit" id="save" disabled>保存设置</button><output role="status" id="notice"></output></footer>
+
 </form>
+<script src="espresso-ui.js"></script>
 <script>
 "use strict";
 const groups = {
@@ -56,7 +72,8 @@ const groups = {
   scene: [["plants","水草（丛）",6],["bubbles","气泡上限",12],["crabs","线条螃蟹",2]]
 };
 const byId = id => document.getElementById(id);
-const fields = ["interval","sound","portion","hunger","plant_style"];
+const fields = ["style","interval","sound","portion","hunger","plant_style",...EspressoUI.fieldNames];
+let assetDir="",savedConfig={},images={fish_image:0,bg_image:0};
 const fishLimits = {small:6,big:3};
 for (const [group, entries] of Object.entries(groups)) {
   for (const [id,name,extra] of entries) {
@@ -77,55 +94,128 @@ function updateLimits() {
     for (const s of values) for (const o of s.options) o.disabled = Number(o.value) > cap - sum + Number(s.value);
   }
 }
-let revision, token, busy = false, dirty = false;
-const micLabels = {off:"声控已关",busy:"麦克风忙，稍后重试",unavailable:"麦克风不可用",listening:"监听中"};
-const feedLabels = {shake:"摇晃",sound:"声音",auto:"定时"};
-function showState(s, fill) {
-  if (fill) {
-    for (const key of fields) byId(key).value = String(s.config[key]);
-    revision = s.revision; token = s.token; updateLimits();
-    for (const f of document.querySelectorAll("fieldset")) f.disabled = false;
-    byId("save").disabled = false;
-  }
-  const audio = micLabels[s.mic] || "声控待机";
-  byId("live").textContent = "缸内 "+s.food+" 粒 · 已吃 "+s.eaten+" 粒 · "+audio;
-  byId("live").title = (feedLabels[s.last_feed] ? "上次投喂："+feedLabels[s.last_feed]+" · " : "")+"RMS "+s.rms;
+let revision,token,busy=false,saveTimer=0,retryMs=1500,pollEpoch=0;
+const pending=new Map(), uploads={bg_image:null,fish_image:null};
+const micLabels={off:"声控已关",busy:"麦克风忙，稍后重试",unavailable:"麦克风不可用",listening:"监听中"};
+const feedLabels={shake:"摇晃",sound:"声音",auto:"定时"};
+const notice=text=>{byId("notice").textContent=text};
+function hasEdits(){return pending.size>0 || !!uploads.bg_image || !!uploads.fish_image}
+function syncForm(s){
+  revision=s.revision;token=s.token;assetDir=s.asset_dir;savedConfig={...s.config};
+  images={fish_image:s.config.fish_image,bg_image:s.config.bg_image,random_bg:s.random_bg};
+  for(const key of fields) if(!pending.has(key))byId(key).value=String(s.config[key]);
+  EspressoUI.setOptions(images);EspressoUI.mode(images);updateLimits();
+  for(const f of document.querySelectorAll("fieldset"))f.disabled=false;
 }
-async function refresh() {
-  if (busy) return;
-  try {
-    const r = await fetch("state",{cache:"no-store"});
-    if (!r.ok) throw Error();
-    const s = await r.json();
-    if (!busy) showState(s, revision === undefined || (!dirty && (revision !== s.revision || token !== s.token)));
-  } catch { byId("live").textContent = "鱼缸暂时离线，正在重连…"; }
+function live(s){
+  const audio=micLabels[s.mic]||"声控待机";
+  byId("live").textContent="缸内 "+s.food+" 粒 · 已吃 "+s.eaten+" 粒 · "+audio+
+    (s.config.style===2 && s.fps ? " · "+s.fps+" FPS" : "");
+  byId("live").title=(feedLabels[s.last_feed]?"上次投喂："+feedLabels[s.last_feed]+" · ":"")+"RMS "+s.rms;
 }
-byId("controls").addEventListener("change", () => { dirty = true; updateLimits(); byId("notice").textContent = "有未保存的改动"; });
-byId("controls").addEventListener("submit", async e => {
-  e.preventDefault(); if (busy || !token) return;
-  busy = true; byId("save").disabled = true;
-  for (const f of document.querySelectorAll("fieldset")) f.disabled = true;
-  const config = Object.fromEntries(fields.map(k => [k,Number(byId(k).value)]));
-  try {
-    const r = await fetch("settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({config,revision,token})});
-    if (r.status === 409 || r.status === 403) {
-      dirty = false; revision = undefined;
-      throw Error("鱼缸设置已更新，请按最新设置重新选择。");
-    }
-    if (!r.ok) throw Error("保存失败，请检查设备和 SD 卡后重试。");
-    showState(await r.json(),true); dirty = false; byId("notice").textContent = "已保存，鱼缸已更新";
-  } catch (err) { byId("notice").textContent = err.message || "连接失败"; }
-  finally {
-    busy = false;
-    for (const f of document.querySelectorAll("fieldset")) f.disabled = revision === undefined;
-    byId("save").disabled = revision === undefined;
-    if (revision === undefined) refresh();
-  }
+async function getState(){
+  const r=await fetch("state",{cache:"no-store"});
+  if(!r.ok)throw Error("鱼缸暂时离线");
+  return r.json();
+}
+function schedule(delay){
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(flush,delay);
+}
+function changed(key){
+  pending.set(key,{value:Number(byId(key).value)});
+}
+byId("controls").addEventListener("change",e=>{
+  const id=e.target.id;
+  if(id==="bgFile" || id==="fishFile"){
+    const file=e.target.files[0];if(!file)return;
+    const fish=id==="fishFile", key=fish?"fish_image":"bg_image", select=fish?"reef_slot3":"reef_bg";
+    uploads[key]={file,fish,id:EspressoUI.generation(),done:false,input:id};
+    EspressoUI.setOptions(images);
+    byId(select).value=fish?"14":"8";changed(select);
+  }else if(fields.includes(id)){changed(id)}else{return}
+  EspressoUI.mode(images);updateLimits();retryMs=1500;
+  notice("正在保存…");schedule(250);
 });
-async function poll() {
-  if (!document.hidden) await refresh();
+byId("controls").addEventListener("submit",e=>{e.preventDefault();schedule(0)});
+async function flush(){
+  if(busy || !token || !hasEdits())return;
+  busy=true;pollEpoch++;
+  const batch=new Map(pending), pictures={...uploads}, config={...savedConfig};
+  for(const [key,edit] of batch)config[key]=edit.value;
+  let retry=null;
+  try{
+    for(const [key,item] of Object.entries(pictures)){
+      if(!item)continue;
+      if(!item.done){
+        notice("正在导入图片…");
+        try {
+          await EspressoUI.importImage(item.file,item.fish,assetDir,item.id);
+        } catch(err) {
+          if(err.badImage && uploads[key]===item){
+            uploads[key]=null;
+            byId(item.input).value="";
+            const choice=item.fish?"reef_slot3":"reef_bg";
+            if(pending.get(choice)===batch.get(choice)){
+              pending.delete(choice);
+              byId(choice).value=String(savedConfig[choice]);
+            }
+            EspressoUI.setOptions(images);EspressoUI.mode(images);
+            if(hasEdits())retry=250;
+          }
+          throw err;
+        }
+        item.done=true;
+      }
+      config[key]=item.id;
+    }
+    const r=await fetch("settings",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({config,revision,token})});
+    if(r.status===409 || r.status===403){
+      // Rebase only dirty fields on the newest revision, retaining other clients' edits.
+      syncForm(await getState());retry=250;notice("正在同步设置…");return;
+    }
+    if(!r.ok){
+      const failure=await r.json().catch(()=>({}));
+      if(r.status===400 || r.status===422){
+        notice(r.status===422?failure.error:"设置组合无效，请调整后重试");return;
+      }
+      throw Error("设备未能保存设置");
+    }
+    const s=await r.json();
+    for(const [key,edit] of batch)if(pending.get(key)===edit)pending.delete(key);
+    for(const [key,item] of Object.entries(pictures)){
+      if(item && uploads[key]===item){uploads[key]=null;byId(item.input).value=""}
+    }
+    syncForm(s);live(s);retryMs=1500;
+    notice(hasEdits()?"正在保存…":"已自动保存");
+    if(hasEdits())retry=150;
+  }catch(err){
+    if(err.badImage){notice(err.message);return}
+    notice("尚未保存，正在重试…");retry=retryMs;retryMs=Math.min(8000,retryMs*2);
+  }finally{
+    busy=false;pollEpoch++;
+    if(retry!==null)schedule(retry);
+    else if([...pending].some(([k,v])=>batch.get(k)!==v))schedule(250);
+  }
+}
+async function poll(){
+  const epoch=pollEpoch;
+  if(!document.hidden && !busy){
+    try{
+      const s=await getState();
+      if(epoch===pollEpoch && !busy){
+        if(revision!==s.revision || token!==s.token){
+          syncForm(s);
+          if(s.notice && !hasEdits())notice(s.notice);
+        }
+        live(s);
+      }
+    }catch{byId("live").textContent="鱼缸暂时离线，正在重连…"}
+  }
   setTimeout(poll,1800);
 }
 poll();
+
 </script>
 </body></html>

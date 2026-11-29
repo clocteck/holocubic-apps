@@ -89,7 +89,12 @@ Aquarium.defaults = {
   large=0, x_tail=1, plume=1, minnow=0, tetra=0, blue_dart=1, pink_tetra=1,
   plants=3, plant_style=3, bubbles=6, crabs=1, interval=-1, sound=2, portion=2, hunger=2
 }
+local reef_defaults = {style=1, reef_bg=5, reef_density=2, reef_air=2, reef_light=1,
+  reef_slot1=0, reef_slot2=2, reef_slot3=10, reef_slot4=3, reef_slot5=4, fish_image=0, bg_image=0}
+for k,v in pairs(reef_defaults) do Aquarium.defaults[k]=v end
 local limits = {
+  style=2, reef_bg=8, reef_density=3, reef_air=3, reef_light=2, fish_image=16777215, bg_image=16777215,
+  reef_slot1=15, reef_slot2=15, reef_slot3=15, reef_slot4=15, reef_slot5=15,
   large=3, x_tail=3, plume=3, minnow=6, tetra=6, blue_dart=6, pink_tetra=6,
   plants=6, plant_style=3, bubbles=12, crabs=2, sound=3, portion=3, hunger=3
 }
@@ -108,6 +113,8 @@ function Aquarium.valid(c)
     local n = c[key]
     if type(n) ~= "number" or n % 1 ~= 0 or n < 0 or n > limit then return false end
   end
+  if c.style<1 or c.reef_density<1 or c.reef_bg==1 or (c.reef_bg==8 and c.bg_image==0) then return false end
+  for i=1,5 do if c["reef_slot"..i]==14 and c.fish_image==0 then return false end end
   for key in pairs(c) do
     if Aquarium.defaults[key] == nil then return false end
   end
@@ -123,6 +130,8 @@ function Aquarium.saved_config(c)
   if c.dart == nil then
     local upgraded = {}
     for k,v in pairs(c) do upgraded[k]=v end
+    if upgraded.reef_bg==1 then upgraded.reef_bg=2 end
+    for k,v in pairs(reef_defaults) do if upgraded[k]==nil then upgraded[k]=v end end
     if upgraded.plant_style == nil then upgraded.plant_style=Aquarium.defaults.plant_style end
     if upgraded.portion == nil then upgraded.portion=Aquarium.defaults.portion end
     if upgraded.hunger == nil then upgraded.hunger=Aquarium.defaults.hunger end
@@ -144,8 +153,7 @@ local function next_feed(now, interval)
 end
 
 -- Keep existing fish (and their motion) when the Web UI changes another setting.
-function Aquarium:configure(c)
-  assert(Aquarium.valid(c))
+local function stock_lines(self,c)
   local retained, used, counts = {}, {}, {}
   for _, f in ipairs(self.fish) do
     local n = (counts[f.id] or 0) + 1
@@ -182,6 +190,15 @@ function Aquarium:configure(c)
     end
   end
   self.fish = retained
+end
+
+function Aquarium:configure(c)
+  assert(Aquarium.valid(c))
+  if self.config and self.config.style~=c.style then
+    self.fish, self.bubbles, self.food, self.pours = {}, {}, {}, {}
+    self.next_bubble=self.time
+  end
+  if c.style==2 then self.reef:stock(self,c) else stock_lines(self,c) end
   if not self.config or self.config.interval ~= c.interval then
     self.next_feed = next_feed(self.time, c.interval)
   end
@@ -194,14 +211,15 @@ function Aquarium:configure(c)
       }
     end
   end
-  while #self.bubbles > c.bubbles do table.remove(self.bubbles) end
+  local bubble_limit=c.style==2 and c.reef_air*8 or c.bubbles
+  while #self.bubbles > bubble_limit do table.remove(self.bubbles) end
   self.appetite = appetites[c.hunger]
   self.config = c
 end
 
-function Aquarium.new(config)
+function Aquarium.new(config,reef)
   local self = setmetatable({
-    fish={}, food={}, pours={}, plants={}, bubbles={}, time=0, target_x=0, target_y=0,
+    reef=reef, fish={}, food={}, pours={}, plants={}, bubbles={}, time=0, target_x=0, target_y=0,
     flow_x=0, flow_y=0, wave=0, slosh=0, kick_x=0, kick_y=0,
     impulse_time=-1, fed_at=-10, next_bite=0, next_bubble=0, bubble_turn=0,
     feeds=0, eaten=0, last_feed="none", still_for=0, neutral_roll=0, neutral_pitch=0
@@ -240,6 +258,7 @@ end
 
 function Aquarium:surface(x)
   local fraction = (x - self.left) / (self.right - self.left)
+  if self.config.style==2 then return 17 - (fraction*2-1)*self.flow_x*11 + sin(fraction*tau-self.time*2.8)*1.5 end
   local tilt = self.flow_x * 40
   local level = math.max(self.waterline, abs(tilt) + 7)
   local envelope = 2 * math.min(fraction, 1 - fraction)
@@ -538,6 +557,7 @@ function Aquarium:step(now, dt, elapsed)
   self.kick_x = smooth(self.kick_x, 0, 3, dt)
   self.kick_y = smooth(self.kick_y, 0, 3, dt)
   choose_courses(self, now)
+  if self.config.style==2 then self.reef:school(self,now) end
   assign_food(self, now)
   for _, fish in ipairs(self.fish) do
     local kind = fish.species
@@ -571,7 +591,10 @@ function Aquarium:step(now, dt, elapsed)
     end
     bite_near_mouth(self,fish,now)
   end
-  update_bubbles(self, now, dt)
+  if self.config.style==2 then
+    self.reef:animate(self,dt)
+    self.reef:bubbles(self,now,dt)
+  else update_bubbles(self,now,dt) end
 end
 
 return Aquarium

@@ -10,12 +10,13 @@ local function decode(raw)
 end
 
 function Web.new(directory, aquarium)
-  local self = setmetatable({directory=directory, aquarium=aquarium, routes={},
+  local self = setmetatable({directory=directory, aquarium=aquarium, routes={}, slots={},
     config=aquarium.defaults, revision=0, base=app.route_base(), token=tostring(tmr.now()).."-"..math.random(0x7fffffff)}, Web)
   -- Write alternate slots. An interrupted SD write leaves the previous settings available.
   for slot = 0, 1 do
     local saved = decode(file.getcontents(self:path(slot)))
     local config = saved and aquarium.saved_config(saved.config)
+    self.slots[slot]=config
     if config and type(saved.revision) == "number" and saved.revision % 2 == slot
        and saved.revision > self.revision then
       self.revision, self.config = saved.revision, config
@@ -40,9 +41,30 @@ function Web:register(method, suffix, handler)
   self.routes[#self.routes + 1] = {method, path}
 end
 
-function Web:start(tank, mic)
+-- Drop replaced user artwork only when neither recoverable SD settings slot references it.
+function Web:record_slot(slot,config)
+  local old=self.slots[slot]
+  self.slots[slot]=config
+  if not old then return end
+  for _,key in ipairs({"fish_image","bg_image"}) do
+    local id=old[key]
+    if id and id>0 and config[key]~=id and (not self.slots[1-slot] or self.slots[1-slot][key]~=id) then
+      local dir=self.directory.."/espresso/"
+      if key=="bg_image" then
+        file.remove(dir..string.format("userbg%d.bmp",id))
+      else
+        for _,side in ipairs({"l","r"}) do
+          for pose=0,9 do file.remove(dir..string.format("user%d%s%d.bmp",id,side,pose)) end
+        end
+      end
+    end
+  end
+end
+
+function Web:start(tank, mic, get_reef, frames)
   local function state()
-    return {version="0.2.9", config=self.config, revision=self.revision, token=self.token, mic=mic.state,
+    return {version="0.3.5", fps=frames.fps, frames=frames.count, period=frames.period,
+      asset_dir=self.directory.."/espresso", random_bg=tank.reef and tank.reef.random_bg, notice=self.notice, config=self.config, revision=self.revision, token=self.token, mic=mic.state,
       rms=math.floor(mic.rms + 0.5), feeds=tank.feeds, last_feed=tank.last_feed,
       fish=#tank.fish, eaten=tank.eaten, food=#tank.food, bubbles=#tank.bubbles}
   end
@@ -51,18 +73,37 @@ function Web:start(tank, mic)
     return {type="text/html; charset=utf-8", status="200 OK", headers={["Cache-Control"]="no-store"},
       body=assert(file.getcontents(self.directory .. "/control.html"))}
   end)
+  self:register(httpd.GET, "/scenes.png", function()
+    return {type="image/png",status="200 OK",body=assert(file.getcontents(self.directory.."/espresso/scenes.png"))}
+  end)
+  self:register(httpd.GET, "/espresso-ui.js", function()
+    return {type="application/javascript; charset=utf-8", status="200 OK", headers={["Cache-Control"]="no-store"},
+      body=assert(file.getcontents(self.directory.."/espresso-ui.js"))}
+  end)
   self:register(httpd.GET, "/state", function() return response(state()) end)
   self:register(httpd.POST, "/settings", function(req)
     local doc = decode(req.getbody())
     if not doc or not self.aquarium.valid(doc.config) then return response({error="invalid"}, "400 Bad Request") end
     if doc.token ~= self.token then return response({error="expired"}, "403 Forbidden") end
     if doc.revision ~= self.revision then return response({error="conflict"}, "409 Conflict") end
+    local reef=doc.config.style==2 and get_reef() or tank.reef
+    if reef then
+      local ready,why=reef:prepare(doc.config)
+      if not ready then return response({error=why}, "422 Unprocessable Entity") end
+    end
     local revision = self.revision + 1
     local ok = file.putcontents(self:path(revision % 2), sjson.encode({revision=revision, config=doc.config}))
-    if not ok then return response({error="storage"}, "500 Internal Server Error") end
+    if not ok then
+      if reef then reef:trim(self.config) end
+      return response({error="storage"}, "500 Internal Server Error")
+    end
     self.config, self.revision = doc.config, revision
+    tank.reef=reef
     tank:configure(doc.config)
     mic:set(doc.config.sound)
+    if reef then reef:trim(doc.config) end
+    self:record_slot(revision%2,doc.config)
+    self.notice=nil
     return response(state())
   end)
 end

@@ -3,10 +3,14 @@ local current = assert(app.current(), "Cyber Aquarium requires the Cubic app lau
 local directory = assert(current.entry:match("^(.*)/[^/]+$"), "Cannot find app directory")
 local Aquarium = dofile(directory .. "/aquarium.lua")
 local web = dofile(directory .. "/web.lua").new(directory, Aquarium)
-local mic = dofile(directory .. "/microphone.lua").new()
-local tank = Aquarium.new(web.config)
-mic:set(web.config.sound)
-local FRAME_MS = 33
+local mic,reef
+local function get_reef()
+  if not reef then reef=dofile(directory .. "/espresso.lua").new(directory) end
+  return reef
+end
+local tank = Aquarium.new(web.config,web.config.style==2 and get_reef() or nil)
+local interval = 33 -- Both styles target 30 fps.
+local frames = {count=0, fps=0, period=interval}
 
 local root = lv_scr_act()
 lv_obj_clean(root)
@@ -16,9 +20,7 @@ lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE)
 
 local canvas = assert(lv_canvas_create(root, 320, 240, LV_IMG_CF_TRUE_COLOR))
 lv_obj_set_pos(canvas, 0, 0)
-local font = assert(lv_font_load(directory .. "/aquarium-ascii.bin"))
-local xtail_font = assert(lv_font_load(directory .. "/x-tail.bin"))
-local plume_font = assert(lv_font_load(directory .. "/plume-small.bin"))
+local font,xtail_font,plume_font
 local descriptors, xtail_descriptors, plume_descriptors = {}, {}, {}
 local function draw(x, y, text, color, cache, face)
   cache = cache or descriptors
@@ -145,9 +147,30 @@ local function draw_fish(fish, now)
   end
 end
 
-local function render()
+local function render(first)
   local now = tank.time
+  if tank.config.style==2 and (first or reef.pending) then
+    local ready,why=reef:prepare_frame(tank,first)
+    if not ready then
+      local fallback={}
+      for k,v in pairs(web.config) do fallback[k]=v end
+      fallback.style=1
+      web.config,web.notice=fallback,why
+      tank:configure(fallback)
+      reef:trim()
+    end
+  end
+  if tank.config.style==1 then
+    if not font then font=assert(lv_font_load(directory .. "/aquarium-ascii.bin")) end
+    if tank.config.x_tail>0 and not xtail_font then xtail_font=assert(lv_font_load(directory .. "/x-tail.bin")) end
+    if tank.config.plume>0 and not plume_font then plume_font=assert(lv_font_load(directory .. "/plume-small.bin")) end
+  end
   lv_canvas_frame_begin(canvas)
+  if tank.config.style==2 then
+    reef:draw(canvas,tank)
+    lv_canvas_frame_end(canvas)
+    return
+  end
   lv_canvas_fill_bg(canvas, 0x000000, 255)
 
   for i = 0, surface_groups - 1 do
@@ -198,12 +221,14 @@ local function stop()
   end
   app.on("imu", nil)
   lv_obj_del(canvas)
-  lv_font_free(plume_font)
-  lv_font_free(xtail_font)
-  lv_font_free(font)
+  if reef then reef:trim() end
+  if plume_font then lv_font_free(plume_font) end
+  if xtail_font then lv_font_free(xtail_font) end
+  if font then lv_font_free(font) end
 end
 
-local last_ms = millis()
+local last_ms,sample_start
+local sample_count=0
 local function tick()
   if app.exiting() then
     stop()
@@ -221,15 +246,25 @@ local function tick()
   mic:poll(now, tank)
   tank:step(now, dt, elapsed)
   render()
+  frames.count,sample_count=frames.count+1,sample_count+1
+  local ms = ((millis()-sample_start) & 0x7fffffff)
+  if ms>=3000 then
+    frames.fps=math.floor(sample_count*10000/ms+0.5)/10
+    sample_start,sample_count=millis(),0
+  end
 end
 
-web:start(tank, mic)
-render()
+render(true)
+mic=dofile(directory .. "/microphone.lua").new()
+mic:set(web.config.sound)
+web:start(tank,mic,get_reef,frames)
 app.on("imu", function(_, roll, pitch)
   tank:orient(roll, pitch)
 end)
 timer = tmr.create()
-timer:alarm(FRAME_MS, tmr.ALARM_AUTO, function()
+last_ms=millis()
+sample_start=last_ms
+timer:alarm(interval, tmr.ALARM_AUTO, function()
   local ok, err = pcall(tick)
   if not ok then
     print("Cyber Aquarium: " .. tostring(err))

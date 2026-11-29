@@ -532,3 +532,119 @@ i2s.start=function() error("busy") end
 mic:set(3); mic:poll(16,sound_tank)
 assert(mic.state=="busy" and stops==1)
 print("PASS: selectable species, bounds, bubble origins, shake inertia, feeding pace and recoil-safe RMS feeding")
+
+-- Style-specific stock, resource ownership and old SD settings.
+local Reef = dofile("CyberAquarium/package/espresso.lua")
+local real = Reef.new("CyberAquarium/package")
+local old_line = config({interval=15,plume=0,large=1,plants=6})
+for key in pairs(old_line) do
+  if key=="style" or key:match("^reef_") or key:match("_image$") then old_line[key]=nil end
+end
+local converted=aquarium.saved_config(old_line)
+assert(converted.style==1 and converted.plants==6 and converted.large==1 and converted.interval==15)
+local stocked=config({style=2,reef_slot1=1,reef_slot2=2,reef_slot3=10,reef_slot4=7,reef_slot5=4})
+assert(not aquarium.valid(config({reef_slot3=14})) and not aquarium.valid(config({reef_bg=8})))
+local retired=config({style=2,reef_bg=1,reef_air=3})
+local migrated_bg=aquarium.saved_config(retired)
+assert(not aquarium.valid(retired) and migrated_bg.reef_bg==2 and migrated_bg.reef_air==3)
+local fish_tank=aquarium.new(stocked,real)
+assert(#fish_tank.fish==12 and fish_tank.fish[1].breed==1)
+local specimen=fish_tank.fish[1]
+stocked.reef_bg=2
+fish_tank:configure(stocked)
+assert(fish_tank.fish[1]==specimen and fish_tank:surface(160)<30)
+for i=1,150 do fish_tank:step(i/20,1/20) end
+assert(#fish_tank.bubbles>0)
+-- Each reversal takes exactly six rendered frames even with timer jitter.
+local turning=fish_tank.fish[1]
+for _,side in ipairs({-1,1}) do
+  turning.turn_step,turning.facing=-3*side,side
+  for frame=1,6 do
+    local before=turning.swim_phase
+    real:animate(fish_tank,frame%2==0 and 0.038 or 0.029)
+    assert(turning.swim_phase~=before)
+    assert(turning.turn_step==side*(frame-3))
+  end
+end
+local old_custom=config({style=2,fish_image=10,reef_slot2=14})
+file={exists=function(path) return path:match("user11r9%.bmp$")~=nil end}
+assert(real:pose_count(old_custom,14)==3)
+old_custom.fish_image=11
+assert(real:pose_count(old_custom,14)==10)
+
+-- Each source owns its emission clock and capacity. Switching modes removes
+-- disabled sources while the remaining columns can continue uninterrupted.
+for mode,n in ipairs({1,2,4}) do
+  local c=config({style=2,reef_air=mode})
+  local r=Reef.new("CyberAquarium/package")
+  local t=aquarium.new(c,r)
+  r:bubbles(t,0,0)
+  assert(#t.bubbles==n)
+  local seen={}
+  for _,b in ipairs(t.bubbles) do
+    seen[b.source]=true
+    if b.source==1 then assert(math.abs(b.x-(t.right-36))<=3 and b.y==t.bottom-2)
+    elseif b.source==2 then assert(math.abs(b.x-(t.left+37))<=3 and b.y==t.bottom-2)
+    elseif b.source==3 then
+      local at_mouth=false
+      for _,f in ipairs(t.fish) do
+        at_mouth=at_mouth or (f.breed~=5 and b.y==f.y and math.abs(b.x-(f.x+f.turn_step/3*(f.species.half_width-3)))<0.001)
+      end
+      assert(at_mouth)
+    else assert(b.y>t:surface(b.x)+4 and b.y<=t.bottom-18) end
+  end
+  for i=1,n do assert(seen[i]) end
+  for i=1,250 do t:step(i/25,0.04) end
+  assert(#t.bubbles<=mode*8)
+  t:configure(config({style=2,reef_air=1}))
+  t:step(10.04,0.04)
+  for _,b in ipairs(t.bubbles) do assert(b.source==1) end
+end
+local assets,freed={},{}
+lv_img_load_bmp565=function(path)
+  local f=io.open(path,"rb")
+  if not f then return 0 end
+  assert(f:read(2)=="BM")
+  f:close()
+  assets[#assets+1]=path
+  return #assets
+end
+lv_img_free_handle=function(h) assert(not freed[h]);freed[h]=true end
+assert(real:prepare_frame(fish_tank,true) and real.pending)
+assert(#assets<=#fish_tank.fish+1)
+lv_canvas_fill_bg=function(_,color,opacity) assert(color==0 and opacity==255) end
+local file_draws=0
+lv_canvas_draw_img=function(_,x,y,source)
+  assert(assets[source.handle] and not freed[source.handle])
+  if assets[source.handle]:match("/bg%d%.bmp$") then assert(x==0 and y==85) end
+  file_draws=file_draws+1
+end
+lv_canvas_draw_line=function()end
+lv_canvas_draw_arc=function()end
+real:draw(1,fish_tank)
+assert(file_draws==#fish_tank.fish+1)
+for i=1,300 do
+  fish_tank:step(10+i/30,1/30)
+  assert(real:prepare_frame(fish_tank))
+  real:draw(1,fish_tank)
+  if not real.pending then break end
+end
+assert(not real.pending)
+local size=#assets
+assert(real:prepare(stocked) and #assets==size)
+local missing=config({style=2,reef_bg=8,bg_image=120})
+assert(not real:prepare(missing))
+assert(real:prepare(stocked))
+for _,density in ipairs({1,3}) do
+  local c=config({style=2,reef_density=density})
+  fish_tank:configure(c)
+  assert(#fish_tank.fish==(density==1 and 7 or 28))
+end
+local bare=config({style=2,reef_slot1=15,reef_slot2=15,reef_slot3=15,reef_slot4=15,reef_slot5=15,reef_air=0})
+fish_tank:configure(bare)
+assert(#fish_tank.fish==4 and #fish_tank.bubbles==0)
+fish_tank:configure(converted)
+real:trim(converted)
+assert(#fish_tank.fish==4 and next(real.cache)==nil)
+for h=1,#assets do assert(freed[h]) end
+print("PASS Espresso stock, habitat, cache, settings migration and line-mode return")
