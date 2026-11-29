@@ -252,7 +252,7 @@ local function drop_pellet(tank)
   local radius = 2 + (i - 1 + pour.size_offset)%3
   tank.food[#tank.food+1] = {
     x=x, y=math.max(radius+1, tank:surface(x)-math.random(7,13)), age=0, radius=radius,
-    speed=math.random(8,16), phase=i*1.78, vx=math.random(-8,8), vy=math.random(55,65),
+    speed=math.random(12,25), phase=i*1.78, vx=math.random(-8,8), vy=math.random(55,65),
     airborne=true, edible=math.random(30,65)/100
   }
   if i == pour.count then

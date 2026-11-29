@@ -127,6 +127,7 @@ automatic:step(scheduled, 0.06)
 assert(#automatic.food == 1, "automatic feed should start with a single falling pellet")
 assert(automatic.next_feed - scheduled >= 30 and automatic.next_feed - scheduled <= 60)
 local reversed, neighbours = false, false
+local sink_speeds = {}
 local function watch_pour(t, start)
   local pour = t.pour
   assert(pour.span==50, "each feeding must use a 50-pixel surface interval")
@@ -140,7 +141,8 @@ local function watch_pour(t, start)
     if #t.food > last then
       assert(#t.food == last+1 and now-last_drop >= 0.03, "separate pellets should arrive over time")
       local p = t.food[#t.food]
-      assert(p.speed>=8 and p.speed<=16)
+      assert(p.speed>=12 and p.speed<=25, "pellet sinking speed out of range")
+      sink_speeds[p.speed] = true
       assert(p.x >= left-1 and p.x <= right+1 and p.y < t:surface(p.x))
       reversed = reversed or p.x < prev_x
       neighbours = neighbours or math.abs(p.x-prev_x) < 3
@@ -164,6 +166,7 @@ for i=1,60 do
   amounts[#automatic.food] = true
 end
 assert(amounts[3] and amounts[4] and amounts[5] and amounts[6] and next(starts,next(starts)))
+for speed=12,25 do assert(sink_speeds[speed], "missing pellet sinking speed "..speed) end
 assert(reversed and neighbours, "independent drops should sometimes reverse or land close together")
 
 local tank = aquarium.new()
