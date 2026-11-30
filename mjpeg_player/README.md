@@ -1,6 +1,15 @@
-# MJPEG 视频播放器
+# 有声 MJPEG AVI 播放器 1.2.1
 
-面向 Clocteck Cubic 320×240 设备的有声 MJPEG-AVI 播放器。Lua 负责 AVI 容器解析、SD 卡顺序读取、按键与 20 FPS 源时间轴；`jpg.so` 使用 Espressif `esp_new_jpeg` 解码 RGB565，并通过两个持久 LVGL 图像槽交替显示；`audio.so` 播放与 AVI 同名的 16 kHz 单声道 WAV 音轨。
+将 MJPEG AVI 和可选的同名 WAV 放在 `/sd/videos`。Launcher 1.37 输出 320×240、15 FPS 的 AVI 和 16 kHz 单声道 WAV。播放器也支持原有的 20 FPS 文件，按 AVI 的帧率播放。Lua 解析 AVI，使用固件的 `lv_img_set_src` 提交 JPEG 帧。WAV 由 `audio.so` 播放并跟随系统音量。
+
+左右键切换文件，上键暂停或继续。文件名和帧率默认隐藏。按下键显示五秒，再按下键会重新计时。
+
+<details>
+<summary>1.1.0 及更早版本的实现、构建与测量记录</summary>
+
+## MJPEG 视频播放器
+
+1.1.0 面向 Clocteck Cubic 320×240 设备的有声 MJPEG-AVI 播放器。Lua 负责 AVI 容器解析、SD 卡顺序读取、按键与 20 FPS 源时间轴；`jpg.so` 使用 Espressif `esp_new_jpeg` 解码 RGB565，并通过两个持久 LVGL 图像槽交替显示；`audio.so` 播放与 AVI 同名的 16 kHz 单声道 WAV 音轨。
 
 ## 1.1.0
 
@@ -119,3 +128,5 @@ ffmpeg -i input.mp4 -vf "fps=20,scale=320:240:force_original_aspect_ratio=decrea
 ## 第三方组件
 
 SO 实现参考 `clocteck/desktop-mirror` 的 `develop/native_module`，并静态链接 Espressif `esp_new_jpeg`。请参阅 `THIRD_PARTY_LICENSES.txt`。
+
+</details>

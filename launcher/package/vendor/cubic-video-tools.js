@@ -3,12 +3,40 @@
 
   var DEFAULT_WIDTH = 320;
   var DEFAULT_HEIGHT = 240;
-  var DEFAULT_FPS = 20;
-  var DEFAULT_QUALITY = 0.72;
+  var DEFAULT_FPS = 15;
+  var DEFAULT_QUALITY = 0.75;
   var DEFAULT_AUDIO_RATE = 16000;
-  var MAX_AVI_BYTES = 0x7fffffff;
-  var IOS_MAX_DURATION_SECONDS = 300;
-  var MAX_JPEG_OUTPUT_BYTES = 256 * 1024 * 1024;
+  var BROWSER_AVI_LIMIT = 200 * 1024 * 1024;
+
+  async function uploadLarge(file, destination, progress){
+    var id = Array.from(crypto.getRandomValues(new Uint8Array(16)), function(b){ return b.toString(16).padStart(2,"0"); }).join("");
+    var part = "/sd/videos/.holo-media-" + id + ".part";
+    var name = destination.slice(destination.lastIndexOf("/") + 1);
+    var chunk = 256 * 1024;
+    try{
+      for(var offset = 0; offset < file.size; offset += chunk){
+        var end = Math.min(offset + chunk, file.size);
+        var query = new URLSearchParams({path:part,offset:String(offset),total:String(file.size)});
+        if(end === file.size) query.set("media_name",name);
+        var response = await fetch("/devtools/api/upload?" + query, {method:"PUT",body:file.slice(offset,end)});
+        var receipt = await response.json();
+        if(!response.ok || !receipt.ok || receipt.next_offset !== end || (end === file.size && receipt.path !== destination)){
+          throw new Error(receipt.error || "Media upload was not completed");
+        }
+        if(progress) progress(end);
+      }
+    }catch(error){
+      await fetch("/api/system/fs/remove?path=" + encodeURIComponent(part), {method:"DELETE"}).catch(function(){});
+      throw error;
+    }
+  }
+
+  function checkVideoSize(bytes){
+    if(global.holoVideo || bytes < BROWSER_AVI_LIMIT) return;
+    var error = new Error("浏览器转码后的 AVI 必须小于 200 MiB / Converted AVI must be under 200 MiB");
+    error.code = "AVI_SIZE_LIMIT";
+    throw error;
+  }
 
   function isAppleMobile(){
     var nav = global.navigator || {};
@@ -17,18 +45,11 @@
       (String(nav.platform || "") === "MacIntel" && Number(nav.maxTouchPoints || 0) > 1);
   }
 
-  function maxDurationSeconds(options){
-    var requested = Number(options && options.maxDurationSeconds || 600);
-    if(!isFinite(requested) || requested <= 0) requested = 600;
-    requested = Math.max(1, requested);
-    return isAppleMobile() ? Math.min(requested, IOS_MAX_DURATION_SECONDS) : requested;
-  }
+
 
   function appendJpegFrame(output, frame, budget){
     var nextBytes = budget.bytes + Number(frame && frame.size || 0);
-    if(nextBytes > MAX_JPEG_OUTPUT_BYTES){
-      throw new Error("Converted JPEG frames exceed the 256 MiB memory limit");
-    }
+    checkVideoSize(nextBytes);
     budget.bytes = nextBytes;
     output.push(frame);
   }
@@ -225,8 +246,7 @@
     });
     var idxChunk = makeChunk("idx1", idx);
     var riffPayloadSize = 4 + hdrl.size + moviHeader.byteLength + totalFrameBytes + idxChunk.size;
-    var fileSize = 8 + riffPayloadSize;
-    if(fileSize > MAX_AVI_BYTES) throw new Error("Converted AVI is too large");
+    if(riffPayloadSize > 0xffffffff) throw new Error("Video exceeds the single-RIFF AVI format (4 GiB)");
 
     var riff = new Uint8Array(12);
     fourcc(riff, 0, "RIFF");
@@ -285,10 +305,8 @@
     var sourceFps = /\.avi$/i.test(file.name || "") ? readAviRate(source) : fps;
     if(!isFinite(sourceFps) || sourceFps <= 0) sourceFps = fps;
     var duration = ranges.length / sourceFps;
-    var maxDuration = maxDurationSeconds(options);
-    if(duration > maxDuration) throw new Error("Video is longer than " + Math.round(maxDuration / 60) + " minutes");
     var targetCount = Math.max(1, Math.round(duration * fps));
-    var audio = await extractAudio(file, outputName(file.name), duration, options);
+    var audio = await extractAudio(file, outputName(file.name, width, height, fps), duration, options);
     checkCancelled(options);
     var drawing = makeCanvas(width, height);
     var output = [];
@@ -404,9 +422,128 @@
     checkCancelled(options);
   }
 
+  var avcTools;
+  function loadAvcTools(){
+    if(global.MP4Box && global.cubicDecodeAvc) return Promise.resolve();
+    if(!avcTools){
+      avcTools = Promise.all(["mp4box.all.min.js", "cubic-avc-frames.js"].map(function(name){
+        return new Promise(function(resolve, reject){
+          var script = document.createElement("script");
+          script.src = "/api/system/fs/file?path=" + encodeURIComponent("/sd/apps/launcher/vendor/" + name) + "&v=1.3.0";
+          script.onload = resolve;
+          script.onerror = function(){ reject(new Error("Could not load " + name)); };
+          document.head.appendChild(script);
+        });
+      })).catch(function(error){ avcTools = null; throw error; });
+    }
+    return avcTools;
+  }
+
   async function convertBrowserVideo(file, options, width, height, fps, quality){
     emit(options, { phase: "analyze", current: 0, total: 0 });
+
     var url = URL.createObjectURL(file);
+    var videos = [];
+    function addVideo(){
+      var video = makeVideoElement();
+      videos.push(video);
+      return video;
+    }
+    try{
+      var first = addVideo();
+      await loadVideo(first, url, options);
+      var duration = Number(first.duration);
+      if(!isFinite(duration) || duration <= 0) throw new Error("Video duration is invalid");
+      var total = Math.max(1, Math.floor(duration * fps));
+      var audio = await extractAudio(file, outputName(file.name, width, height, fps), duration, options);
+      checkCancelled(options);
+      if(global.VideoDecoder && global.EncodedVideoChunk && !isAppleMobile() && /\.(mp4|m4v|mov)$/i.test(file.name)){
+        try{
+          await loadAvcTools();
+          var canvas = makeCanvas(width, height);
+          var fast = await global.cubicDecodeAvc(file, {
+            fps: fps, total: total,
+            check: function(){ checkCancelled(options); },
+            encode: function(frame){
+              drawFitted(canvas.ctx, frame, frame.displayWidth, frame.displayHeight, width, height);
+              return canvasToJpeg(canvas.canvas, quality);
+            },
+            progress: function(n, size){
+              checkVideoSize(size);
+              emit(options, { phase: "convert", current: n, total: total, duration: duration, mediaTime: n / fps, outputBytes: size });
+            }
+          });
+          if(fast) return { frames: fast.frames, audio: audio, duration: duration, jpegBytes: fast.jpegBytes };
+        }catch(error){
+          checkCancelled(options);
+          if(error.code === "AVI_SIZE_LIMIT") throw error;
+          if(global.console) global.console.debug("Using video-element conversion:", error);
+        }
+      }
+      var output = new Array(total);
+      var completed = 0;
+      var bytes = 0;
+
+      // Each decoder owns a contiguous time range and a canvas. Store by frame
+      // index, since JPEG callbacks from different decoders may finish out of order.
+      async function captureRange(video, start, end, group){
+        var drawing = makeCanvas(width, height);
+        for(var index = start; index < end && !group.failed; index++){
+          checkCancelled(options);
+          var time = Math.min(duration - 0.001, index / fps);
+          await seekVideo(video, Math.max(0, time), options);
+          drawFitted(drawing.ctx, video, video.videoWidth, video.videoHeight, width, height);
+          var frame = await canvasToJpeg(drawing.canvas, quality);
+          if(group.failed) return;
+          bytes += frame.size;
+          checkVideoSize(bytes);
+          output[index] = frame;
+          completed++;
+          emit(options, { phase: "convert", current: completed, total: total, duration: duration, mediaTime: completed / fps, outputBytes: bytes });
+        }
+      }
+      var cores = Number(global.navigator && global.navigator.hardwareConcurrency) || 2;
+      var mobile = /Android|Mobi/i.test((global.navigator || {}).userAgent || "") || isAppleMobile();
+      var count = mobile ? 1 : Math.min(4, Math.max(1, Math.floor(cores / 2)), Math.ceil(total / 30));
+      var group = { failed: false };
+      var jobs = [];
+      for(var i = 0; i < count; i++){
+        jobs.push((async function(lane){
+          try{
+            var video = lane === 0 ? first : addVideo();
+            if(lane !== 0) await loadVideo(video, url, options);
+            await captureRange(video, Math.floor(lane * total / count), Math.floor((lane + 1) * total / count), group);
+          }catch(error){ group.failed = true; throw error; }
+        })(i));
+      }
+      var results = await Promise.allSettled(jobs);
+      var failure = results.find(function(result){ return result.status === "rejected"; });
+      if(failure){
+        checkCancelled(options);
+        if(failure.reason.code === "AVI_SIZE_LIMIT") throw failure.reason;
+        if(count === 1) throw failure.reason;
+        // Some systems can only allocate one hardware decoder.
+        while(videos.length > 1) closeVideo(videos.pop());
+        output.fill(null);
+        completed = 0;
+        bytes = 0;
+        await captureRange(first, 0, total, { failed: false });
+      }
+      return { frames: output, audio: audio, duration: duration, jpegBytes: bytes };
+    }finally{
+      videos.forEach(closeVideo);
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function closeVideo(video){
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    if(video.parentNode) video.parentNode.removeChild(video);
+  }
+
+  function makeVideoElement(){
     var video = document.createElement("video");
     video.muted = true;
     video.defaultMuted = true;
@@ -419,52 +556,26 @@
     video.tabIndex = -1;
     video.style.cssText = "position:fixed;width:1px;height:1px;left:0;top:0;opacity:.01;pointer-events:none;z-index:2147483647";
     (document.body || document.documentElement).appendChild(video);
-    var firstFrameWaiting = beginPresentedFrameWait(video, "Browser did not present the first video frame", 20000, options);
-    if(firstFrameWaiting) firstFrameWaiting.catch(function(){});
-    try{
-      video.src = url;
-      video.load();
-      await waitForVideoEvent(video, "loadedmetadata", "Browser cannot decode this MP4 video", 20000, options);
-      await waitForVideoData(video, options);
-      if(firstFrameWaiting){
-        await firstFrameWaiting;
-      }else{
-        await waitForFallbackFrame(options);
-      }
-      var duration = Number(video.duration);
-      if(!isFinite(duration) || duration <= 0) throw new Error("Video duration is invalid");
-      var maxDuration = maxDurationSeconds(options);
-      if(duration > maxDuration) throw new Error("Video is longer than " + Math.round(maxDuration / 60) + " minutes");
-      var total = Math.max(1, Math.floor(duration * fps));
-      var audio = await extractAudio(file, outputName(file.name), duration, options);
-      checkCancelled(options);
-      var drawing = makeCanvas(width, height);
-      var output = [];
-      var budget = { bytes: 0 };
-      for(var i = 0; i < total; i += 1){
-        checkCancelled(options);
-        var time = Math.min(Math.max(0, duration - 0.001), i / fps);
-        await seekVideo(video, time, options);
-        drawFitted(drawing.ctx, video, video.videoWidth, video.videoHeight, width, height);
-        var frame = await canvasToJpeg(drawing.canvas, quality);
-        appendJpegFrame(output, frame, budget);
-        emit(options, { phase: "convert", current: i + 1, total: total, duration: duration, mediaTime: time, outputBytes: budget.bytes });
-        if((i & 3) === 3) await nextPaint();
-      }
-      return { frames: output, audio: audio, duration: duration, jpegBytes: budget.bytes };
-    }finally{
-      video.pause();
-      video.removeAttribute("src");
-      video.load();
-      if(video.parentNode) video.parentNode.removeChild(video);
-      URL.revokeObjectURL(url);
-    }
+
+    return video;
   }
 
-  function outputName(name){
+  async function loadVideo(video, url, options){
+    var firstFrameWaiting = beginPresentedFrameWait(video, "Browser did not present the first video frame", 20000, options);
+    if(firstFrameWaiting) firstFrameWaiting.catch(function(){});
+    var metadata = waitForVideoEvent(video, "loadedmetadata", "Browser cannot decode this video", 20000, options);
+    video.src = url;
+    video.load();
+    await metadata;
+    await waitForVideoData(video, options);
+    if(firstFrameWaiting) await firstFrameWaiting;
+    else await waitForFallbackFrame(options);
+  }
+
+  function outputName(name, width, height, fps){
     var source = String(name || "video").replace(/[\\/:*?"<>|]+/g, "_");
     source = source.replace(/\.[^.]+$/, "");
-    return (source || "video") + "_320x240_20fps.avi";
+    return (source || "video") + "_" + width + "x" + height + "_" + fps + "fps.avi";
   }
 
   function audioOutputName(videoName){
@@ -480,6 +591,7 @@
     var channelCount = Math.max(1, Number(audioBuffer.numberOfChannels || 1));
     var seconds = Math.max(0, Math.min(Number(audioBuffer.duration || 0), Number(duration || audioBuffer.duration || 0)));
     var sampleCount = Math.max(1, Math.floor(seconds * sampleRate));
+    if(36 + sampleCount * 2 > 0xffffffff) throw new Error("Audio exceeds the RIFF WAV format (4 GiB)");
     var header = new Uint8Array(44);
     var headerView = new DataView(header.buffer);
     writeAscii(header, 0, "RIFF");
@@ -563,6 +675,32 @@
     }
   }
 
+  async function convertDesktop(file, options){
+    emit(options, {phase:"analyze", current:0, total:0});
+    var session = await global.holoVideo.prepare(file);
+    if(!session) return null;
+    try{
+      var files = [], loaded = 0;
+      var total = session.files.reduce(function(sum, meta){ return sum + meta.size; }, 0);
+      for(var index = 0; index < session.files.length; index++){
+        var meta = session.files[index];
+        var parts = [];
+        for(var offset = 0; offset < meta.size;){
+          checkCancelled(options);
+          var chunk = await global.holoVideo.read(session.id, index, offset);
+          if(!chunk.byteLength) throw new Error("Incomplete FFmpeg output");
+          parts.push(new Blob([chunk]));
+          offset += chunk.byteLength;
+          loaded += chunk.byteLength;
+          emit(options, {phase:"mux", current:loaded, total:total, outputBytes:loaded});
+        }
+        files.push(new File(parts, meta.name, {type:meta.type}));
+      }
+      return {file:files[0], files:files, audioFile:files[1] || null, hasAudio:files.length > 1,
+        width:320, height:240, fps:15, size:files[0].size, backend:"ffmpeg"};
+    }finally{ await global.holoVideo.release(session.id); }
+  }
+
   async function convertVideo(file, inputOptions){
     var options = inputOptions || {};
     var width = Math.max(1, Number(options.width || DEFAULT_WIDTH) | 0);
@@ -573,6 +711,11 @@
     var lower = String(file && file.name || "").toLowerCase();
     if(!file) throw new Error("No video file selected");
     checkCancelled(options);
+    if(global.holoVideo && width === 320 && height === 240 && fps === 15 && quality === 0.75 &&
+       (!options.audioSampleRate || options.audioSampleRate === 16000)){
+      var nativeResult = await convertDesktop(file, options);
+      if(nativeResult) return nativeResult;
+    }
     var converted;
     if(/\.(avi|mjpeg|mjpg)$/.test(lower)){
       converted = await convertMjpeg(file, options, width, height, fps, quality);
@@ -586,7 +729,8 @@
     emit(options, { phase: "mux", current: frames.length, total: frames.length });
     await nextPaint();
     var avi = buildAvi(frames, width, height, fps);
-    var videoFileName = outputName(file.name);
+    checkVideoSize(avi.size);
+    var videoFileName = outputName(file.name, width, height, fps);
     checkCancelled(options);
     emit(options, {
       phase: "done",
@@ -614,10 +758,10 @@
 
   global.CubicVideoTools = {
     convertVideo: convertVideo,
-    version: "1.2.0",
+    uploadLarge: uploadLarge,
+    version: "1.3.2",
     limits: {
-      iosMaxDurationSeconds: IOS_MAX_DURATION_SECONDS,
-      maxJpegOutputBytes: MAX_JPEG_OUTPUT_BYTES
+      browserAviBytesExclusive: BROWSER_AVI_LIMIT
     }
   };
 })(window);

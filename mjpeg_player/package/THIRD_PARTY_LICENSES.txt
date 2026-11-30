@@ -1,18 +1,4 @@
-Videos Player third-party notices
-=================================
-
-desktop-mirror native JPEG module
----------------------------------
-Source: https://github.com/clocteck/desktop-mirror/tree/develop/native_module
-License: GNU General Public License v3.0
-
 HoloCubic MP3 Player native audio module
 ----------------------------------------
 Source: https://github.com/clocteck/holocubic-apps/tree/main/mp3_player/package/modules
 Used for WAV decoding and I2S playback. Distributed with this GPL-3.0 application.
-
-Espressif esp_new_jpeg 1.0.2
-----------------------------
-Source: https://components.espressif.com/components/espressif/esp_new_jpeg/versions/1.0.2
-Copyright (c) 2024 ESPRESSIF SYSTEMS (SHANGHAI) CO., LTD
-License: ESPRESSIF MIT License; see licenses/ESPRESSIF-MIT.txt.
