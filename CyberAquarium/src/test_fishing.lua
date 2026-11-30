@@ -149,7 +149,11 @@ end
 
 local handlers,casts,toggles,exits={},0,0,0
 local key={HOME=1,DOWN=2,UP=3,START=1,SHORT=2,LONG_START=3,LONG_REPEAT=4,LONG_END=5}
-key.on=function(code,fn) handlers[code]=fn end
+key.on=function(code,fn)
+  assert(type(fn)=="function","key.on expects a callback")
+  handlers[code]=fn
+end
+key.off=function(code) handlers[code]=nil end
 local input=dofile(dir.."fishing_input.lua").new(key,function()casts=casts+1 end,
   function()toggles=toggles+1 end,function()exits=exits+1 end)
 assert(not handlers[key.UP] and not handlers[key.DOWN])
@@ -163,11 +167,15 @@ assert(toggles==1);input:orientation(-30,12002)
 input:orientation(-40,12100);input:orientation(-40,15100);assert(toggles==1)
 for ms=15200,17600,100 do input:orientation(-40,ms) end
 assert(toggles==1);input:orientation(-40,17601);assert(toggles==2)
-handlers[key.HOME](key.SHORT);handlers[key.HOME](key.LONG_START)
+handlers[key.HOME](key.SHORT)
 for _,mask in ipairs({0,16,16,0,4096,0,32768,0}) do input:pad({connected=true,buttons=mask},5000) end
 input:pad(nil,5100);input:pad({connected=true,buttons=16},5110)
-assert(casts==2 and toggles==2 and exits==3)
-input:close();assert(not next(handlers))
+assert(casts==2 and toggles==2 and exits==2)
+local other_handler=function() end
+key.on(key.UP,other_handler)
+input.exit=function() input:close();exits=exits+1 end
+handlers[key.HOME](key.LONG_START)
+assert(exits==3 and handlers[key.HOME]==nil and handlers[key.UP]==other_handler)
 
 -- A physical toggle and the web form share persisted settings and revision.
 do

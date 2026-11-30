@@ -43,6 +43,6 @@ function Input:pad(pad)
 end
 
 function Input:close()
-  self.keys.on(self.keys.HOME,nil)
+  self.keys.off(self.keys.HOME)
 end
 return Input
