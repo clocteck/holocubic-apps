@@ -102,6 +102,36 @@ class AutostartApTests(unittest.TestCase):
         state = self.boot(ip_at=4000, manual_at=1500)
         self.assertEqual((state.launched_id, state.launches), ("manual", 1))
 
+    def preselect(self, select_id, index=1, ids=("first", "noicon", "demo", "last")):
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        g = lua.globals()
+        g.ids, g.select_id, g.index = lua.table_from(ids), select_id, index
+        lua.execute("""
+            local STATE = {index=index, apps={}}
+            local function text_or(v, d) if v == nil or v == '' then return d or '' end return tostring(v) end
+            local function has_display_icon(item) return item.id ~= 'noicon' end
+            local function show_initial_labels() end
+            local clamp_index
+            app = {list=function() local l = {} for i, id in ipairs(ids) do l[i] = {id=id} end return l end}
+            renders = 0
+            local function render_initial() renders = renders + 1; shown = STATE.apps[STATE.index].id end
+        """ + part("local function clamp_index()", "local function current_item()")
+            .replace("local function clamp_index", "function clamp_index", 1)
+            + part("local function app_list_signature(", "local function start_app_list_watch(")
+            + "\nload_apps(nil, select_id)")
+        self.assertEqual(g.renders, 1)
+        return g.shown
+
+    def test_autostart_app_is_shown_while_waiting(self):
+        self.assertIn("load_apps(nil, should_autostart() and AUTOSTART_APP_ID or nil)", SOURCE)
+        self.assertEqual(self.preselect("demo"), "demo")
+
+    def test_preselection_falls_back_to_current_index(self):
+        self.assertEqual(self.preselect(None), "first")
+        self.assertEqual(self.preselect(None, index=3), "last")
+        self.assertEqual(self.preselect("noicon"), "first")
+        self.assertEqual(self.preselect("missing"), "first")
+
     def test_disabled_autostart(self):
         state = self.boot(ip_at=2500, autostart=False)
         self.assertEqual((state.mode, state.launches), ("STA", 0))

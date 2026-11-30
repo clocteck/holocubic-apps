@@ -762,7 +762,7 @@ local function app_list_signature(list)
   return table.concat(ids, "\n")
 end
 
-local function load_apps(list)
+local function load_apps(list, select_id)
   STATE.icon_sizes = {}
   list = type(list) == "table" and list or (app.list() or {})
   STATE.app_list_signature = app_list_signature(list)
@@ -773,6 +773,12 @@ local function load_apps(list)
     end
   end
   STATE.apps = visible
+  for i, item in ipairs(visible) do
+    if item.id == select_id then
+      STATE.index = i
+      break
+    end
+  end
   clamp_index()
   render_initial()
   show_initial_labels()
@@ -995,7 +1001,8 @@ local function build_ui()
 end
 
 build_ui()
-load_apps()
+-- Show the autostart app instead of the first one while autostart is pending.
+load_apps(nil, should_autostart() and AUTOSTART_APP_ID or nil)
 start_app_list_watch()
 apply_timezone()
 sync_ntp_once()
