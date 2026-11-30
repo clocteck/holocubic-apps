@@ -24,6 +24,8 @@ local AP_IP_WAIT_MS = 5000
 local AP_POLICY_POLL_MS = 250
 local AUTOSTART_BOOT_WINDOW_MS = 5000
 local AUTOSTART_DELAY_MS = 200
+-- Upper bound for waiting on the AP policy before autostart; it normally ends earlier.
+local AUTOSTART_AP_WAIT_MS = AP_POLICY_START_DELAY_MS + AP_IP_WAIT_MS + 1000
 local APP_LIST_POLL_MS = 1000
 local HTTP_MAX_HANDLERS = 256
 local AUTOSTART_MARK_PATH = "/tmp/launcher_autostart_fired"
@@ -240,6 +242,7 @@ local STATE = {
   repeat_up = 0,
   up_launch_fired = false,
   autostart_fired = false,
+  autostart_timer = nil,
   app_list_signature = "",
   app_list_timer = nil,
   controller_timer = nil,
@@ -834,6 +837,9 @@ launch_item = function(item)
     return
   end
 
+  -- A manual launch while autostart is still waiting cancels the autostart.
+  stop_timer("autostart_timer")
+
   -- 用户在启动判定完成前进入应用时，优先保留可恢复的网络入口。
   if STATE.ap_policy_timer then
     if AP_PREFERRED_ENABLED or not station_ip() then
@@ -938,11 +944,17 @@ local function schedule_autostart()
     run_autostart(true)
     return
   end
+  -- If the AP is to be switched off when online, let the AP policy finish first: launching the
+  -- app earlier stops the policy and leaves the AP on.
+  local waited_ms = 0
   local t = tmr.create()
-  t:alarm(AUTOSTART_DELAY_MS, tmr.ALARM_SINGLE, function(self)
-    pcall(function()
-      self:unregister()
-    end)
+  STATE.autostart_timer = t
+  t:alarm(AUTOSTART_DELAY_MS, tmr.ALARM_AUTO, function()
+    waited_ms = waited_ms + AUTOSTART_DELAY_MS
+    if not AP_PREFERRED_ENABLED and STATE.ap_policy_timer and waited_ms < AUTOSTART_AP_WAIT_MS then
+      return
+    end
+    stop_timer("autostart_timer")
     run_autostart(true)
   end)
 end
