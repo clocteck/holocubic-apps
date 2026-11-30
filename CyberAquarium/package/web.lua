@@ -61,12 +61,35 @@ function Web:record_slot(slot,config)
   end
 end
 
+function Web:save(c)
+  local revision=self.revision+1
+  if not file.putcontents(self:path(revision%2),sjson.encode({revision=revision,config=c})) then
+    return false
+  end
+  self.config,self.revision=c,revision
+  self:record_slot(revision%2,c)
+  return true
+end
+
+-- Apply the physical gesture through the same revisioned settings slots as the page.
+function Web:toggle_fishing(tank,mic)
+  local c={}
+  for k,v in pairs(self.config) do c[k]=v end
+  c.fishing=1-c.fishing
+  if not self:save(c) then self.notice="互动模式未保存";return end
+  tank:configure(c)
+  mic:set(c.fishing==1 and 0 or c.sound)
+  self.notice=nil
+end
+
 function Web:start(tank, mic, get_reef, frames)
   local function state()
-    return {version="0.3.5", fps=frames.fps, frames=frames.count, period=frames.period,
+    return {version="1.0.0", fps=frames.fps, frames=frames.count, period=frames.period,
       asset_dir=self.directory.."/espresso", random_bg=tank.reef and tank.reef.random_bg, notice=self.notice, config=self.config, revision=self.revision, token=self.token, mic=mic.state,
       rms=math.floor(mic.rms + 0.5), feeds=tank.feeds, last_feed=tank.last_feed,
-      fish=#tank.fish, eaten=tank.eaten, food=#tank.food, bubbles=#tank.bubbles}
+      reef_presets=self.aquarium.reef_presets,
+      fish=#tank.fish, eaten=tank.eaten, food=#tank.food, bubbles=#tank.bubbles,
+      caught=tank.angling and tank.angling.count or 0}
   end
   httpd.start({webroot=self.directory, auto_index=httpd.INDEX_NONE, max_handlers=64})
   self:register(httpd.GET, "/", function()
@@ -75,6 +98,12 @@ function Web:start(tank, mic, get_reef, frames)
   end)
   self:register(httpd.GET, "/scenes.png", function()
     return {type="image/png",status="200 OK",body=assert(file.getcontents(self.directory.."/espresso/scenes.png"))}
+  end)
+  self:register(httpd.GET, "/fish-picker.png", function()
+    return {type="image/png",status="200 OK",body=assert(file.getcontents(self.directory.."/espresso/fish-picker.png"))}
+  end)
+  self:register(httpd.GET, "/line-choices.png", function()
+    return {type="image/png",status="200 OK",body=assert(file.getcontents(self.directory.."/line/choices.png"))}
   end)
   self:register(httpd.GET, "/espresso-ui.js", function()
     return {type="application/javascript; charset=utf-8", status="200 OK", headers={["Cache-Control"]="no-store"},
@@ -86,23 +115,20 @@ function Web:start(tank, mic, get_reef, frames)
     if not doc or not self.aquarium.valid(doc.config) then return response({error="invalid"}, "400 Bad Request") end
     if doc.token ~= self.token then return response({error="expired"}, "403 Forbidden") end
     if doc.revision ~= self.revision then return response({error="conflict"}, "409 Conflict") end
+    self.aquarium.apply_presets(doc.config)
     local reef=doc.config.style==2 and get_reef() or tank.reef
     if reef then
       local ready,why=reef:prepare(doc.config)
       if not ready then return response({error=why}, "422 Unprocessable Entity") end
     end
-    local revision = self.revision + 1
-    local ok = file.putcontents(self:path(revision % 2), sjson.encode({revision=revision, config=doc.config}))
-    if not ok then
+    if not self:save(doc.config) then
       if reef then reef:trim(self.config) end
       return response({error="storage"}, "500 Internal Server Error")
     end
-    self.config, self.revision = doc.config, revision
     tank.reef=reef
     tank:configure(doc.config)
-    mic:set(doc.config.sound)
+    mic:set(doc.config.fishing==1 and 0 or doc.config.sound)
     if reef then reef:trim(doc.config) end
-    self:record_slot(revision%2,doc.config)
     self.notice=nil
     return response(state())
   end)

@@ -14,7 +14,6 @@ for id,v in ipairs({
   kinds[id]={half_width=v[1]/2, half_height=v[2]/2, depth=v[3], speed=v[4]}
 end
 -- Fixed neon school followed by the five assignable places in the upstream sketch.
-local counts={{2,1,1,1,1,1},{4,2,2,1,2,1},{10,5,5,3,3,2}}
 local pools={{1,6,8,9,10,11,12,13,5},{2,6,8,9,10,11,13},{2,6,8,9,10,11,13},{3,7},{4,12}}
 local function pick(t) return t[math.random(#t)] end
 
@@ -56,7 +55,7 @@ function Reef:required(c)
     files[self:background(c)]=true
     for group=1,6 do
       local id=self:species(c,group)
-      if kinds[id] then
+      if c["reef_count"..group]>0 and kinds[id] then
         local key=prefix(c,id)
         for _,side in ipairs({"l","r"}) do
           for pose=0,self:pose_count(c,id)-1 do files[key..side..pose]=true end
@@ -103,7 +102,8 @@ function Reef:stock(tank,c)
   local previous={}
   for _,fish in ipairs(tank.fish) do previous[fish.id]=fish end
   local fish={}
-  for group,n in ipairs(counts[c.reef_density]) do
+  for group=1,6 do
+    local n=c["reef_count"..group]
     local id=self:species(c,group)
     local kind=kinds[id]
     if kind then
@@ -226,6 +226,14 @@ function Reef:prepare_frame(tank,first)
   end
   if not self.pending then return true end
   local loaded=first
+  if tank.angling and tank.angling.phase=="lift" then
+    local key=sprite_key(tank.angling.fish)
+    if self.pending[key] then
+      local ok,why=self:load_bitmap(key)
+      if not ok then return false,why end
+      self.pending[key],loaded=nil,true
+    end
+  end
   for _,f in ipairs(tank.fish) do
     local key=sprite_key(f)
     if self.pending[key] then
@@ -267,8 +275,17 @@ function Reef:draw(canvas,tank)
     if b.r>1 then lv_canvas_draw_line(canvas,x-1,y-1,x,y-2,0xF4FFFF,200,1) end
   end
   for _,f in ipairs(tank.fish) do
-    lv_canvas_draw_img(canvas,floor(f.x-f.species.half_width+0.5),
-      floor(f.y-f.species.half_height+0.5),self.cache[sprite_key(f)])
+    local x,y=f.x,f.y
+    if c.fishing==1 and tank.angling then x,y=tank.angling:position(f,now) end
+    lv_canvas_draw_img(canvas,floor(x-f.species.half_width+0.5),
+      floor(y-f.species.half_height+0.5),self.cache[sprite_key(f)])
+  end
+  local rod=tank.angling
+  if rod and rod.phase=="lift" then
+    local f=rod.fish
+    local w,h=math.floor(f.species.half_width),math.floor(f.species.half_height)
+    lv_canvas_draw_img(canvas,floor(rod.air_x-w+.5),floor(rod.air_y-h+.5),self.cache[sprite_key(f)],
+      {zoom=floor(rod.scale*256+.5),pivot={x=w,y=h},antialias=true})
   end
   for _,p in ipairs(tank.food) do
     local x,y,r=floor(p.x+.5),floor(p.y+.5),p.radius

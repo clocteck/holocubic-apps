@@ -9,6 +9,7 @@ local function get_reef()
   return reef
 end
 local tank = Aquarium.new(web.config,web.config.style==2 and get_reef() or nil)
+tank.angling=dofile(directory.."/fishing.lua").new()
 local interval = 33 -- Both styles target 30 fps.
 local frames = {count=0, fps=0, period=interval}
 
@@ -22,7 +23,7 @@ local canvas = assert(lv_canvas_create(root, 320, 240, LV_IMG_CF_TRUE_COLOR))
 lv_obj_set_pos(canvas, 0, 0)
 local font,xtail_font,plume_font
 local descriptors, xtail_descriptors, plume_descriptors = {}, {}, {}
-local function draw(x, y, text, color, cache, face)
+local function draw(x, y, text, color, cache, face, target)
   cache = cache or descriptors
   local dsc = cache[color]
   if not dsc then
@@ -30,7 +31,7 @@ local function draw(x, y, text, color, cache, face)
     cache[color] = dsc
   end
   x = math.floor(x + 0.5)
-  lv_canvas_draw_text(canvas, x, math.floor(y + 0.5), 320 - x, text, dsc)
+  lv_canvas_draw_text(target or canvas, x, math.floor(y + 0.5), 320 - x, text, dsc)
 end
 
 local function circle(x, y, radius, color, width)
@@ -43,43 +44,30 @@ local surface_groups = math.floor((tank.right - tank.left) / surface_group_width
 local surface_start = (tank.left + tank.right - surface_groups * surface_group_width) / 2
 
 
-local stem_style = {color = 0x56996A, width = 2}
-
-local function kelp_blade(x, height, phase, direction)
-  x = math.floor(x + 0.5)
-  local y = tank.bottom - 2
-  local bend = math.sin(tank.time * 1.8 + phase) * 4 + tank.flow_x * 3 + direction * 2
-  local lower_x = math.floor(x + bend * 0.2 + 0.5)
-  local upper_x = math.floor(x + bend * 0.55 + 0.5)
-  local lower_y = y - math.floor(height * 0.36)
-  local upper_y = y - math.floor(height * 0.67)
-  local tip_x = math.floor(x + bend + 0.5)
-  lv_canvas_draw_line(canvas, {x, y, lower_x, lower_y, upper_x, upper_y, tip_x, y - height}, 4, stem_style)
-  lv_canvas_draw_line(canvas, lower_x, lower_y, lower_x - direction * 6, lower_y - 6, 0x427C56, 255, 2)
-  lv_canvas_draw_line(canvas, upper_x, upper_y, upper_x + direction * 5, upper_y - 5, 0x75AC7D, 255, 2)
+local draw_plant
+local jelly_frames={}
+local function release_jelly()
+  for pose,source in pairs(jelly_frames) do
+    lv_img_free_handle(source.handle)
+    jelly_frames[pose]=nil
+  end
 end
 
-local pennywort_stem = {color=0x527F64, width=1}
-local leaf_colors = {0x528D72, 0x73AB86, 0x5E9B7A}
-
-local function pennywort(plant, index)
-  local tip_x, tip_y = tank:plant_tip(plant, index)
-  local base_x = math.floor(plant.x+0.5)
-  local base_y = tank.bottom-2
-  local lean = tip_x-plant.x
-  -- Three umbrella-shaped, veined leaves grow on their own curved stalks.
-  for j=1,3 do
-    local side = j-2
-    local radius = side==0 and 6 or 4
-    local x = math.floor(tip_x + 10*side + 0.5)
-    local y = math.floor(tip_y + radius + (side==0 and 0 or 9+side*2) + 0.5)
-    local mid_x = math.floor(base_x+side*6+lean*0.35+0.5)
-    local mid_y = math.floor((base_y+y)*0.5)
-    lv_canvas_draw_line(canvas,{base_x+side,base_y,mid_x,mid_y,x,y+1},3,pennywort_stem)
-    circle(x,y,radius,0x294F41,radius)
-    circle(x,y,radius,leaf_colors[j])
-    lv_canvas_draw_line(canvas,x,y+1,x-2,y-radius+2,0x709E7B,255,1)
-    lv_canvas_draw_line(canvas,x,y+1,x+radius-2,y-1,0x709E7B,255,1)
+local function prepare_line_art(now)
+  if tank.config.style~=1 or tank.config.jelly==0 then
+    if next(jelly_frames) then release_jelly() end
+    return
+  end
+  for _,fish in ipairs(tank.fish) do
+    if fish.id=="jelly" then
+      local pose=math.floor((now*2.7+fish.phase)*16/(2*math.pi))%16
+      if not jelly_frames[pose] then
+        local h=lv_img_load_bmp565(directory.."/line/j"..pose..".bmp")
+        assert(h and h>0,"Cannot load jellyfish frame "..pose)
+        jelly_frames[pose]={handle=h}
+      end
+      fish.jelly_frame=jelly_frames[pose]
+    end
   end
 end
 
@@ -106,17 +94,22 @@ local function crab(index, now)
   end
 end
 
-local function draw_fish(fish, now)
+local function draw_fish(fish, now, target, x, y)
   local kind = fish.species
+  if not x then x,y=tank.angling:position(fish,now) end
+  if fish.id=="jelly" then
+    lv_canvas_draw_img(target or canvas,math.floor(x-kind.half_width+.5),math.floor(y-kind.half_height+.5),fish.jelly_frame)
+    return
+  end
   local facing_right = fish.facing > 0
   local frames = facing_right and kind.right or kind.left
-  local left = fish.x - kind.half_width
-  local top = fish.y - kind.half_height
+  local left = x - kind.half_width
+  local top = y - kind.half_height
   if kind.wave then
     local body = frames[1][1]
     for column = 1, #body do
       local dy = math.sin(now * 5.6 + fish.phase + (column - 1) * 0.85) * 1.5
-      draw(left + (column - 1) * 8, top + dy, body:sub(column, column), fish.color)
+      draw(left + (column - 1) * 8, top + dy, body:sub(column, column), fish.color,nil,nil,target)
     end
   elseif kind.fin_color then
     local stroke = math.sin(now * 5.4 + fish.phase)
@@ -132,8 +125,8 @@ local function draw_fish(fish, now)
             color = 0xEAFAFF
             if fish.spark > now then ch = "O" end
           end
-          draw(left + (column - 1) * kind.advance, fish.y - 14.5 + (row - 1) * kind.row_height + dy,
-            ch, color, xtail_descriptors, xtail_font)
+          draw(left + (column - 1) * kind.advance, y - 14.5 + (row - 1) * kind.row_height + dy,
+            ch, color, xtail_descriptors, xtail_font,target)
         end
       end
     end
@@ -142,9 +135,42 @@ local function draw_fish(fish, now)
     local compact = fish.id == "plume"
     for row, letters in ipairs(frame) do
       draw(left, top + (row - 1) * kind.row_height, letters, fish.color,
-        compact and plume_descriptors or descriptors, compact and plume_font or font)
+        compact and plume_descriptors or descriptors, compact and plume_font or font,target)
     end
   end
+end
+
+-- Cache the actual character-art pose once per catch so every glyph and fin
+-- scales together. The keyed off-screen canvas is never shown as a widget.
+local catch_canvas,catch_subject
+local function prepare_catch(now)
+  local r=tank.angling
+  if r.phase~="lift" or tank.config.style~=1 then catch_subject=nil;return end
+  if catch_subject==r.fish then return end
+  if r.fish.id=="jelly" and not r.fish.jelly_frame then
+    if not jelly_frames[0] then
+      local h=lv_img_load_bmp565(directory.."/line/j0.bmp")
+      assert(h and h>0,"Cannot load jellyfish pose");jelly_frames[0]={handle=h}
+    end
+    r.fish.jelly_frame=jelly_frames[0]
+  end
+  if not catch_canvas then
+    catch_canvas=assert(lv_canvas_create(root,104,56,LV_IMG_CF_TRUE_COLOR_CHROMA_KEYED))
+    lv_obj_set_pos(catch_canvas,-110,0)
+    lv_obj_add_flag(catch_canvas,LV_OBJ_FLAG_HIDDEN)
+  end
+  lv_canvas_frame_begin(catch_canvas)
+  lv_canvas_fill_bg(catch_canvas,0,255)
+  draw_fish(r.fish,now,catch_canvas,52,28)
+  lv_canvas_frame_end(catch_canvas)
+  catch_subject=r.fish
+end
+
+local function draw_line_catch()
+  local r=tank.angling
+  if r.phase~="lift" then return end
+  lv_canvas_draw_img(canvas,math.floor(r.air_x-52+.5),math.floor(r.air_y-28+.5),{canvas_id=catch_canvas},
+    {zoom=math.floor(256*r.scale+.5),pivot={x=52,y=28},antialias=true})
 end
 
 local function render(first)
@@ -160,14 +186,18 @@ local function render(first)
       reef:trim()
     end
   end
+  prepare_line_art(now)
   if tank.config.style==1 then
+    if #tank.plants>0 and not draw_plant then draw_plant=dofile(directory.."/plants.lua") end
     if not font then font=assert(lv_font_load(directory .. "/aquarium-ascii.bin")) end
     if tank.config.x_tail>0 and not xtail_font then xtail_font=assert(lv_font_load(directory .. "/x-tail.bin")) end
     if tank.config.plume>0 and not plume_font then plume_font=assert(lv_font_load(directory .. "/plume-small.bin")) end
   end
+  prepare_catch(now)
   lv_canvas_frame_begin(canvas)
   if tank.config.style==2 then
     reef:draw(canvas,tank)
+    if tank.config.fishing==1 then tank.angling:draw(canvas,tank) end
     lv_canvas_frame_end(canvas)
     return
   end
@@ -184,13 +214,9 @@ local function render(first)
     circle(b.x, b.y, b.r, 0x469CFF)
   end
 
-  for i, plant in ipairs(tank.plants) do
-    if plant.round_leaf then
-      pennywort(plant, i)
-    else
-      kelp_blade(plant.x - 4, plant.height, i * 1.3, -1)
-      kelp_blade(plant.x + 4, plant.height - 9, i * 1.3 + 0.9, 1)
-    end
+  for i,plant in ipairs(tank.plants) do
+    local tip_x=tank:plant_tip(plant,i)
+    draw_plant(canvas,plant.kind,plant.x,tank.bottom-2,plant.height,tip_x-plant.x)
   end
 
   for i = 1, tank.config.crabs do crab(i, now) end
@@ -201,18 +227,22 @@ local function render(first)
       draw(fish.spark_x-4, fish.spark_y-10, "*", 0xFFECA2)
     end
   end
+  draw_line_catch()
   for _, pellet in ipairs(tank.food) do
     circle(pellet.x, pellet.y, pellet.radius, 0xFFDC40, 2)
   end
 
+  if tank.config.fishing==1 then tank.angling:draw(canvas,tank) end
   lv_canvas_frame_end(canvas)
 end
 
-local timer
+local timer,input
 local stopped = false
 local function stop()
   if stopped then return end
   stopped = true
+  if input then input:close();input=nil end
+  app.set_home_exit(true)
   mic:stop()
   web:close()
   if timer then
@@ -221,6 +251,8 @@ local function stop()
   end
   app.on("imu", nil)
   lv_obj_del(canvas)
+  if catch_canvas then lv_obj_del(catch_canvas) end
+  release_jelly()
   if reef then reef:trim() end
   if plume_font then lv_font_free(plume_font) end
   if xtail_font then lv_font_free(xtail_font) end
@@ -237,8 +269,11 @@ local function tick()
   local now_ms = millis()
   local elapsed = ((now_ms - last_ms) & 0x7fffffff) / 1000
   local dt = math.min(elapsed, 0.16)
-  last_ms = now_ms
   local now = tank.time + elapsed
+  local pad=controller and controller.state and controller.state("ble-main")
+  input:pad(pad)
+  if stopped then return end
+  last_ms = now_ms
   if imu and imu.raw then
     local ax, ay, az, _, _, _, _, seq = imu.raw()
     tank:sample(ax, ay, az, seq, now)
@@ -256,14 +291,23 @@ end
 
 render(true)
 mic=dofile(directory .. "/microphone.lua").new()
-mic:set(web.config.sound)
+mic:set(web.config.fishing==1 and 0 or web.config.sound)
 web:start(tank,mic,get_reef,frames)
-app.on("imu", function(_, roll, pitch)
-  tank:orient(roll, pitch)
-end)
 timer = tmr.create()
 last_ms=millis()
 sample_start=last_ms
+local function rod(ts)
+  local ms=ts or millis()
+  local offset=((ms-last_ms+0x40000000)&0x7fffffff)-0x40000000
+  tank.angling:press(tank,math.max(0,tank.time+offset/1000))
+end
+input=dofile(directory.."/fishing_input.lua").new(key,rod,
+  function() web:toggle_fishing(tank,mic) end,function() stop();app.exit() end)
+app.on("imu", function(_,roll,pitch,gx,gy,gz,ts)
+  tank:orient(roll,pitch)
+  input:orientation(roll,ts or millis())
+end)
+assert(app.set_home_exit(false))
 timer:alarm(interval, tmr.ALARM_AUTO, function()
   local ok, err = pcall(tick)
   if not ok then

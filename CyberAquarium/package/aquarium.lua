@@ -83,21 +83,45 @@ plume.half_width, plume.half_height = 36, 17
 
 plume.color = 0x62DBCF
 
-local catalog = {large=large, minnow=minnow, tetra=tetra, blue_dart=blue_dart, pink_tetra=pink_tetra, x_tail=x_tail, plume=plume}
-local fish_order = {"large", "x_tail", "plume", "minnow", "tetra", "blue_dart", "pink_tetra"}
+local jelly={half_width=18,half_height=21,color=0xFFC16C}
+local catalog = {large=large, minnow=minnow, tetra=tetra, blue_dart=blue_dart, pink_tetra=pink_tetra, x_tail=x_tail, plume=plume,jelly=jelly}
+local fish_order = {"large", "x_tail", "plume", "jelly", "minnow", "tetra", "blue_dart", "pink_tetra"}
 Aquarium.defaults = {
-  large=0, x_tail=1, plume=1, minnow=0, tetra=0, blue_dart=1, pink_tetra=1,
+  large=0, x_tail=1, plume=1, jelly=0, minnow=0, tetra=0, blue_dart=1, pink_tetra=1,
   plants=3, plant_style=3, bubbles=6, crabs=1, interval=-1, sound=2, portion=2, hunger=2
 }
 local reef_defaults = {style=1, reef_bg=5, reef_density=2, reef_air=2, reef_light=1,
+  fishing=0,difficulty=3,
   reef_slot1=0, reef_slot2=2, reef_slot3=10, reef_slot4=3, reef_slot5=4, fish_image=0, bg_image=0}
+Aquarium.reef_presets={{2,1,1,1,1,1},{4,2,2,1,2,1},{4,4,4,3,3,2}}
+function Aquarium.apply_presets(c)
+  local preset=Aquarium.reef_presets[c.reef_density]
+  if preset then
+    for group,n in ipairs(preset) do c["reef_count"..group]=n end
+  end
+  local n=c.plants
+  if c.plant_style==4 then
+    if type(c.kelp)=="number" and type(c.pennywort)=="number" and type(c.feather)=="number" then
+      c.plants=c.kelp+c.pennywort+c.feather
+    end
+  elseif type(n)=="number" then
+    c.kelp=c.plant_style==1 and n or (c.plant_style==3 and math.floor(n/2) or 0)
+    c.pennywort=n-c.kelp
+    c.feather=0
+  end
+  return c
+end
 for k,v in pairs(reef_defaults) do Aquarium.defaults[k]=v end
+Aquarium.apply_presets(Aquarium.defaults)
+local line_group_limit=10
 local limits = {
+  fishing=1,difficulty=3,
   style=2, reef_bg=8, reef_density=3, reef_air=3, reef_light=2, fish_image=16777215, bg_image=16777215,
   reef_slot1=15, reef_slot2=15, reef_slot3=15, reef_slot4=15, reef_slot5=15,
-  large=3, x_tail=3, plume=3, minnow=6, tetra=6, blue_dart=6, pink_tetra=6,
-  plants=6, plant_style=3, bubbles=12, crabs=2, sound=3, portion=3, hunger=3
+  plants=6, plant_style=4, kelp=6, pennywort=6, feather=6, bubbles=12, crabs=2, sound=3, portion=3, hunger=3
 }
+for _,id in ipairs(fish_order) do limits[id]=line_group_limit end
+for group=1,6 do limits["reef_count"..group]=4 end
 local portions = {{3,5}, {4,6}, {6,8}}
 local appetites = {
   {notice=0, pursuit=1, pause=1},
@@ -113,26 +137,30 @@ function Aquarium.valid(c)
     local n = c[key]
     if type(n) ~= "number" or n % 1 ~= 0 or n < 0 or n > limit then return false end
   end
-  if c.style<1 or c.reef_density<1 or c.reef_bg==1 or (c.reef_bg==8 and c.bg_image==0) then return false end
+  if c.style<1 or c.difficulty<1 or c.reef_bg==1 or (c.reef_bg==8 and c.bg_image==0) then return false end
   for i=1,5 do if c["reef_slot"..i]==14 and c.fish_image==0 then return false end end
   for key in pairs(c) do
     if Aquarium.defaults[key] == nil then return false end
   end
   if c.portion < 1 or c.hunger < 1 or c.plant_style < 1 then return false end
-  return c.large + c.x_tail + c.plume <= 3 and c.minnow + c.tetra + c.blue_dart + c.pink_tetra <= 6
+  return c.large + c.x_tail + c.plume + c.jelly <= line_group_limit
+     and c.kelp+c.pennywort+c.feather<=6
+     and c.minnow + c.tetra + c.blue_dart + c.pink_tetra <= line_group_limit
 end
 
 -- The preview stored its draft fish roster in dart/box/sail. Switch to the
 -- selected lineup on upgrade, while keeping the feeding and scenery settings.
 function Aquarium.saved_config(c)
-  if Aquarium.valid(c) then return c end
+  if Aquarium.valid(c) then return Aquarium.apply_presets(c) end
   if type(c) ~= "table" then return nil end
   if c.dart == nil then
     local upgraded = {}
     for k,v in pairs(c) do upgraded[k]=v end
     if upgraded.reef_bg==1 then upgraded.reef_bg=2 end
     for k,v in pairs(reef_defaults) do if upgraded[k]==nil then upgraded[k]=v end end
+    if upgraded.jelly==nil then upgraded.jelly=0 end
     if upgraded.plant_style == nil then upgraded.plant_style=Aquarium.defaults.plant_style end
+    Aquarium.apply_presets(upgraded)
     if upgraded.portion == nil then upgraded.portion=Aquarium.defaults.portion end
     if upgraded.hunger == nil then upgraded.hunger=Aquarium.defaults.hunger end
     if Aquarium.valid(upgraded) then return upgraded end
@@ -144,6 +172,7 @@ function Aquarium.saved_config(c)
   for _, key in ipairs({"interval", "sound", "plants", "bubbles", "crabs"}) do
     upgraded[key] = c[key]
   end
+  Aquarium.apply_presets(upgraded)
   if Aquarium.valid(upgraded) then return upgraded end
 end
 
@@ -172,10 +201,12 @@ local function stock_lines(self,c)
       local y = self.waterline + kind.half_height + 15 + ((i * 47 - 46) % 82)
       local direction = i % 2 == 1 and 1 or -1
       local speed = 14 + i * 7 % 10
+      if id=="jelly" then speed=speed*0.56 end
       local color
       if kind.color then
         color = kind.color
       else
+        if #palette==0 then palette={table.unpack(fish_colors)} end
         local color_index = math.random(#palette)
         if #self.fish == 0 and i == 1 then color_index = math.random(#palette - 1, #palette)
         elseif #self.fish == 0 and i == 2 then color_index = math.random(2) end
@@ -192,28 +223,43 @@ local function stock_lines(self,c)
   self.fish = retained
 end
 
+local plant_height={pennywort=21,kelp=29,feather=40}
+local plant_order={"pennywort","kelp","feather"}
 function Aquarium:configure(c)
   assert(Aquarium.valid(c))
+  Aquarium.apply_presets(c)
+  self.fish=self.stock or self.fish
   if self.config and self.config.style~=c.style then
-    self.fish, self.bubbles, self.food, self.pours = {}, {}, {}, {}
+    self.fish=self.angling and self.angling:switch_style(self,self.config.style,c.style) or {}
+    self.bubbles,self.food,self.pours={},{},{}
     self.next_bubble=self.time
   end
   if c.style==2 then self.reef:stock(self,c) else stock_lines(self,c) end
-  if not self.config or self.config.interval ~= c.interval then
-    self.next_feed = next_feed(self.time, c.interval)
+  self.stock,self.fish=self.fish,{}
+  for _,f in ipairs(self.stock) do
+    if not f.respawn_at then self.fish[#self.fish+1]=f end
   end
-  if not self.config or self.config.plants ~= c.plants or self.config.plant_style ~= c.plant_style then
-    self.plants = {}
-    for i = 1, c.plants do
-      self.plants[i] = {
-        x=self.left + (i - 0.5)*(self.right - self.left)/c.plants, height=26 + i*7%13,
-        round_leaf=c.plant_style==2 or (c.plant_style==3 and i%2==1)
-      }
+  if not self.config or self.config.fishing~=c.fishing or self.config.interval~=c.interval then
+    self.next_feed=c.fishing==1 and math.huge or next_feed(self.time,c.interval)
+  end
+  if self.config and self.config.fishing~=c.fishing then
+    self.impulse_time=-1
+    if c.fishing==1 then self.food,self.pours={},{} end
+  end
+  self.plants={}
+  for level=1,math.max(c.pennywort,c.kelp,c.feather) do
+    for _,kind in ipairs(plant_order) do
+      if c[kind]>=level then
+        local i=#self.plants+1
+        self.plants[i]={kind=kind,x=self.left+(i-.5)*(self.right-self.left)/c.plants,
+          height=plant_height[kind]+i*7%5,round_leaf=kind=="pennywort"}
+      end
     end
   end
   local bubble_limit=c.style==2 and c.reef_air*8 or c.bubbles
   while #self.bubbles > bubble_limit do table.remove(self.bubbles) end
   self.appetite = appetites[c.hunger]
+  if self.angling then self.angling:configure(self,self.config,c) end
   self.config = c
 end
 
@@ -258,7 +304,10 @@ end
 
 function Aquarium:surface(x)
   local fraction = (x - self.left) / (self.right - self.left)
-  if self.config.style==2 then return 17 - (fraction*2-1)*self.flow_x*11 + sin(fraction*tau-self.time*2.8)*1.5 end
+  if self.config.style==2 then
+    local level=self.config.fishing==1 and 58 or 17
+    return level-(fraction*2-1)*self.flow_x*11+sin(fraction*tau-self.time*2.8)*1.5
+  end
   local tilt = self.flow_x * 40
   local level = math.max(self.waterline, abs(tilt) + 7)
   local envelope = 2 * math.min(fraction, 1 - fraction)
@@ -298,6 +347,7 @@ local function advance_pours(tank, now)
 end
 
 function Aquarium:feed(now, reason)
+  if self.config.fishing==1 then return false end
   local cooldown_ms = feed_cooldown*1000
   if reason == "sound" and self.last_feed == "sound" then cooldown_ms = 100 end
   if math.floor((now-self.fed_at)*1000+0.5) < cooldown_ms then return false end
@@ -338,7 +388,7 @@ function Aquarium:sample(ax, ay, az, seq, now)
     self.kick_x = clamp(self.kick_x + dx*105, -150, 150)
     self.kick_y = clamp(self.kick_y - dy*85 - dz*35, -110, 110)
   end
-  if now - self.fed_at < feed_cooldown or delta < 0.52 or abs(force - 1) < 0.23 then return end
+  if self.config.fishing==1 or now - self.fed_at < feed_cooldown or delta < 0.52 or abs(force - 1) < 0.23 then return end
   if self.impulse_time >= 0 and now - self.impulse_time <= 0.36 then
     self.impulse_time = -1
     self.slosh = 20
@@ -349,6 +399,7 @@ function Aquarium:sample(ax, ay, az, seq, now)
 end
 
 local function mouth_offset(fish)
+  if fish.id=="jelly" then return 0 end
   return fish.species.half_width - 3
 end
 
@@ -356,14 +407,14 @@ local function assign_food(tank, now)
   local available = 0
   for _, fish in ipairs(tank.fish) do
     fish.target = nil
-    if now >= fish.next_bite then available = available + 1 end
+    if not fish.entering and now >= fish.next_bite then available = available + 1 end
   end
   for _, pellet in ipairs(tank.food) do
     if available == 0 then break end
     if not pellet.airborne and pellet.age >= tank.appetite.notice then
       local closest, best, facing = nil, math.huge, 1
       for _, f in ipairs(tank.fish) do
-        if not f.target and now >= f.next_bite then
+        if not f.entering and not f.target and now >= f.next_bite then
           local w = f.species.half_width
           local side = pellet.x >= f.x and 1 or -1
           local nose = mouth_offset(f)
@@ -413,7 +464,7 @@ local function choose_courses(tank, now)
 end
 
 function Aquarium:plant_tip(plant, index)
-  if plant.round_leaf then
+  if plant.kind~="kelp" then
     local sway = sin(self.time*1.35 + index*1.4)*2.5 + self.flow_x*4
     return plant.x+sway, self.bottom-2-plant.height
   end
@@ -438,7 +489,7 @@ local function update_bubbles(tank, now, dt)
   local x, y
   if #fish > 0 and (#plants == 0 or tank.bubble_turn % 2 == 1) then
     local f = fish[math.random(#fish)]
-    x, y = f.x + f.facing * (f.species.half_width - 2), f.y
+    x, y = f.x + f.facing * (f.id=="jelly" and 0 or f.species.half_width - 2), f.y
   else
     local i = math.random(#plants)
     x, y = tank:plant_tip(plants[i], i)
@@ -472,7 +523,7 @@ local function keep_apart(tank, dt)
       local height = a.species.half_height + b.species.half_height
       local gap_x = (passing and width*0.88 or width+6) - abs(dx)
       local gap_y = (passing and height*0.75 or height+6) - abs(dy)
-      if gap_x > 0 and gap_y > 0 then
+      if gap_x > 0 and gap_y > 0 and not a.entering and not b.entering then
         local left, right = a, b
         if dx < 0 then left, right = b, a end
         local upper, lower = a, b
@@ -522,6 +573,7 @@ end
 
 function Aquarium:step(now, dt, elapsed)
   self.time = now
+  if self.angling and self.angling.has_absences then self.angling:restock(self,now) end
   update_orientation(self,dt,elapsed or dt)
   local change_x = self.target_x - self.flow_x
   self.flow_x = smooth(self.flow_x, self.target_x, 5, dt)
@@ -559,6 +611,8 @@ function Aquarium:step(now, dt, elapsed)
   choose_courses(self, now)
   if self.config.style==2 then self.reef:school(self,now) end
   assign_food(self, now)
+  local angling=self.config.fishing==1 and self.angling
+  if angling then angling:advance(self,now,dt) end
   for _, fish in ipairs(self.fish) do
     local kind = fish.species
     local left, right = self.left + kind.half_width, self.right - kind.half_width
@@ -568,14 +622,22 @@ function Aquarium:step(now, dt, elapsed)
     local vy = (depth - fish.y) * 1.15 + self.flow_y * 40
     if pellet then
       local aim_x = clamp(pellet.x - fish.bite_side*mouth_offset(fish), left, right)
-      vx = self.appetite.pursuit*clamp((aim_x - fish.x)*3.2, -62, 62) + self.flow_x*5
-      vy = self.appetite.pursuit*clamp((pellet.y - fish.y)*2.9, -52, 52) + self.flow_y*5
+      local pursuit=self.appetite.pursuit*(pellet==angling and 0.88 or 1)
+      vx = pursuit*clamp((aim_x - fish.x)*3.2, -62, 62) + self.flow_x*5
+      vy = pursuit*clamp((pellet.y - fish.y)*2.9, -52, 52) + self.flow_y*5
     end
     fish.vx = smooth(fish.vx, vx, 5.5, dt)
     fish.vy = smooth(fish.vy, vy, 4, dt)
     if pellet then fish.facing = fish.bite_side
     elseif abs(fish.vx) > 2 then fish.facing = fish.vx > 0 and 1 or -1 end
-    fish.x = clamp(fish.x + fish.vx * dt, left, right)
+    if fish.entering then
+      local side=fish.entering
+      fish.direction,fish.facing,fish.vx=side,side,side*math.max(32,fish.cruise_speed)
+      fish.x=fish.x+fish.vx*dt
+      if (side==1 and fish.x>=left) or (side==-1 and fish.x<=right) then fish.entering=nil end
+    else
+      fish.x = clamp(fish.x + fish.vx * dt, left, right)
+    end
     fish.min_y = min_fish_y(self, fish)
     fish.bounded_x = fish.x
     fish.y = clamp(fish.y + fish.vy * dt, fish.min_y, self.bottom - kind.half_height - 2)
@@ -589,12 +651,13 @@ function Aquarium:step(now, dt, elapsed)
       fish.min_y = min_fish_y(self,fish)
       fish.y = math.max(fish.y,fish.min_y)
     end
-    bite_near_mouth(self,fish,now)
+    if not fish.entering then bite_near_mouth(self,fish,now) end
   end
   if self.config.style==2 then
     self.reef:animate(self,dt)
     self.reef:bubbles(self,now,dt)
   else update_bubbles(self,now,dt) end
+  if angling then angling:contact(self,now,mouth_offset) end
 end
 
 return Aquarium

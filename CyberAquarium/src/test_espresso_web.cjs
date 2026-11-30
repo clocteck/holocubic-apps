@@ -5,10 +5,12 @@ const vm=require("node:vm");
 const html=fs.readFileSync("CyberAquarium/package/control.html","utf8");
 const nodes={}, timers=new Map();
 let nextTimer=0, hold, lastRequest, posts=0;
-function element(){
-  return {options:[],files:[],style:{},value:"",classList:{toggle(){}},
-    set id(id){nodes[id]=this;this.key=id},get id(){return this.key},
-    add(o){this.options.push(o)},append(){},setAttribute(){},
+let navigated=null;
+function element(tag=""){
+  return {tag,options:[],files:[],children:[],attrs:{},style:{},value:"",classList:{toggle(){}},
+    set id(id){nodes[id]=this;this.key=id},get id(){return this.key},get firstElementChild(){return this.children[0]},
+    add(o){this.options.push(o)},append(...children){this.children.push(...children)},setAttribute(k,v){this.attrs[k]=v},
+    dispatchEvent(event){if(event.bubbles && event.type==="change")nodes.controls.change({target:this})},
     addEventListener(type,cb){this[type]=cb},
     querySelector(selector){return this.options.find(o=>o.value===selector.match(/"(\d+)"/)[1])}
   };
@@ -19,7 +21,7 @@ for(const m of html.matchAll(/<select id="([^"]+)">([\s\S]*?)<\/select>/g)){
 }
 const document={hidden:true,body:element(),getElementById:id=>nodes[id],
   querySelectorAll:()=>[],createElement:element};
-const ctx=vm.createContext({document,Option:class{constructor(text,value){this.text=text;this.value=value}},
+const ctx=vm.createContext({document,Event,location:{assign(url){navigated=url}},Option:class{constructor(text,value){this.text=text;this.value=value}},
   setTimeout(fn,ms){timers.set(++nextTimer,{fn,ms});return nextTimer},clearTimeout(id){timers.delete(id)},
   fetch:async(path,req)=>{
     if(path==="state")return {ok:true,json:async()=>structuredClone(state)};
@@ -36,9 +38,11 @@ vm.runInContext(fs.readFileSync("CyberAquarium/package/espresso-ui.js","utf8"),c
 vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],ctx);
 const keys=vm.runInContext("fields.slice()",ctx);
 let state={revision:1,token:"fixture",asset_dir:"/sd/apps/CyberAquarium/espresso",random_bg:2,
+  reef_presets:[[2,1,1,1,1,1],[4,2,2,1,2,1],[4,4,4,3,3,2]],
   config:Object.fromEntries(keys.map(k=>[k,0]))};
 Object.assign(state.config,{style:1,hunger:2,portion:2,reef_bg:5,reef_density:2,interval:60,
   reef_slot1:1,reef_slot2:2,reef_slot3:10,reef_slot4:3,reef_slot5:4,fish_image:0,bg_image:0});
+state.reef_presets[1].forEach((n,i)=>state.config["reef_count"+(i+1)]=n);
 ctx.state=structuredClone(state);vm.runInContext("syncForm(state)",ctx);
 function edit(id,value){nodes[id].value=String(value);nodes.controls.change({target:nodes[id]})}
 function flush(){
@@ -47,10 +51,46 @@ function flush(){
   timers.delete(timer[0]);return timer[1].fn();
 }
 (async()=>{
-  assert.doesNotMatch(html,/<button\b/i);assert.equal(nodes.espresso.hidden,true);
-  edit("style",2);edit("reef_light",2);edit("reef_slot3",12);
+  assert.match(html,/<a href="\/main"[^>]+id="home"/);
+  assert.doesNotMatch(html,/<button[^>]*type="submit"/i);
+  assert.equal(nodes.espresso.hidden,true);
+  const small=nodes.smallGrid.children[0],steppers=small.children[3].children;
+  assert.equal(steppers[0].disabled,true);
+  for(let i=0;i<10;i++)steppers[2].click();
+  assert.equal(steppers[2].disabled,true);
+  assert.equal(nodes.smallGrid.children[1].children[3].children[2].disabled,true);
+  const big=nodes.bigGrid.children.map(card=>card.children[3].children);
+  assert.equal(nodes.smallGrid.children.length,4);assert.equal(big.length,4);
+  const plants=nodes.gardenGrid.children.map(card=>card.children[3].children);
+  assert.equal(plants.length,3);
+  for(let i=0;i<6;i++)plants[i%3][2].click();
+  assert.equal(nodes.gardenTotal.textContent,"6 / 6 丛");assert.ok(plants.every(step=>step[2].disabled));
+  for(let i=0;i<10;i++)big[i%big.length][2].click();
+  assert.equal(nodes.smallTotal.textContent,"10 / 10 条");assert.equal(nodes.bigTotal.textContent,"10 / 10 条");
+  assert.ok(big.every(step=>step[2].disabled));
+  steppers[0].click();await flush();assert.equal(lastRequest.config.blue_dart,9);
+  assert.equal(lastRequest.config.jelly,2);assert.equal(lastRequest.config.plant_style,4);
+  assert.equal(lastRequest.config.feather,2);
+  assert.equal(big[0][2].disabled,true);assert.equal(steppers[2].disabled,false);
+  nodes.reefStyle.click();edit("reef_light",2);
+  const slots=nodes.slots.children.filter(n=>n.tag==="button");
+  assert.equal(slots.length,6);
+  for(let i=0;i<5;i++)assert.equal(nodes["reef_slot"+(i+1)].type,"hidden");
+  assert.equal(nodes.choices.children.length,16);
+  assert.equal(nodes.choices.children[14].disabled,true);
+  slots[3].click();nodes.choices.children[12].click();
+  assert.equal(nodes.choices.children[12].attrs["aria-pressed"],"true");
   assert.equal(nodes.espresso.hidden,false);assert.equal(nodes.big.hidden,true);
-  await flush();assert.equal(posts,1);assert.equal(lastRequest.config.reef_slot3,12);
+  await flush();assert.equal(posts,2);assert.equal(lastRequest.config.reef_slot3,12);
+  slots[0].click();assert.equal(nodes.choices.hidden,true);assert.equal(nodes.reefMore.disabled,true);
+  nodes.reefLess.click();await flush();assert.equal(lastRequest.config.reef_count1,3);
+  assert.equal(lastRequest.config.reef_density,0);
+  slots[5].click();nodes.reefLess.click();assert.equal(nodes.reefLess.disabled,true);
+  assert.equal(nodes.choices.hidden,false);await flush();assert.equal(lastRequest.config.reef_count6,0);
+  edit("reef_density",3);await flush();assert.equal(lastRequest.config.reef_count1,4);
+  assert.equal(lastRequest.config.reef_count6,2);assert.equal(nodes.fixedSchool.textContent,"共 20 条");
+  nodes.choices.children[15].click();assert.equal(nodes.reefMore.disabled,true);
+  assert.equal(nodes.reefQuantity.textContent,"0 / 4");await flush();
   hold=true;edit("reef_air",1);const saving=flush();
   edit("reef_air",2);edit("portion",3);
   const resume=hold;hold=null;resume();await saving;await flush();
@@ -61,5 +101,17 @@ function flush(){
   edit("style",1);await flush();
   assert.equal(nodes.espresso.hidden,true);assert.equal(nodes.small.hidden,false);
   assert.equal(lastRequest.config.reef_slot3,12);assert.equal(lastRequest.config.style,1);
-  console.log("PASS immediate mode changes, autosave debounce, in-flight updates, cross-client conflict merge");
+  nodes.fishMode.click();edit("difficulty",1);await flush();
+  assert.equal(lastRequest.config.fishing,1);assert.equal(lastRequest.config.difficulty,1);
+  assert.equal(nodes.difficultyRow.hidden,false);
+  nodes.watchMode.click();await flush();assert.equal(nodes.difficultyRow.hidden,true);
+  nodes.home.href="/main";
+  nodes.home.click({preventDefault(){throw Error("clean form should use native navigation")}});
+  hold=true;nodes.reefStyle.click();
+  let prevented=false;
+  nodes.home.click({preventDefault(){prevented=true}});
+  assert.equal(prevented,true);assert.equal(navigated,null);
+  const finish=hold;hold=null;finish();await new Promise(setImmediate);
+  assert.equal(lastRequest.config.style,2);assert.equal(navigated,"/main");
+  console.log("PASS card selection, stock limits, autosave, conflict merge and return home after saving");
 })().catch(e=>{console.error(e);process.exitCode=1});

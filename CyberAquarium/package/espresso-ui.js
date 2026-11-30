@@ -1,16 +1,71 @@
 // Aquarium Espresso place order and species names follow the upstream SET command.
 const EspressoUI = (() => {
   const names=["随机","霓虹灯鱼","孔雀鱼","黑裙鱼","鼠鱼","大和沼虾","银燕子鱼","玻璃猫鱼","帆鳍摩利","潜水艇鱼","月光鱼","条纹鳉","小丑鳅","拉氏鳉","自定义鱼图","空位"];
-  const slots=["同游鱼群","主鱼群","伴游鱼群","中层鱼群","底层鱼群"];
-  const numbers=[[2,1,1,1,1,1],[4,2,2,1,2,1],[10,5,5,3,3,2]];
+  const slots=["霓虹灯鱼群","同游鱼群","主鱼群","伴游鱼群","中层鱼群","底层鱼群"];
   const el=id=>document.getElementById(id);
   const fieldNames=["reef_bg","reef_density","reef_light","reef_air"];
-  for(let i=1;i<=5;i++){
-    const id="reef_slot"+i,row=document.createElement("div"),label=document.createElement("label"),select=document.createElement("select");
-    row.className="row";label.htmlFor=id;label.id=id+"_name";select.id=id;
-    names.forEach((name,n)=>select.add(new Option(name,String(n))));
-    row.append(label,select);el("reefGroups").append(row);fieldNames.push(id);
+  const slotButtons=[],choiceButtons=[];
+  let activeSlot=1;
+  function node(tag,cls,text){
+    const n=document.createElement(tag);
+    if(cls)n.className=cls;
+    if(text!==undefined)n.textContent=text;
+    return n;
   }
+  function addField(id){
+    const input=node("input");input.type="hidden";input.id=id;
+    fieldNames.push(id);el("slots").append(input);
+  }
+  for(let i=0;i<slots.length;i++){
+    addField("reef_count"+(i+1));
+    if(i>0)addField("reef_slot"+i);
+    const tab=node("button","slot");
+    const group=node("strong","",slots[i]),detail=node("small");
+    tab.type="button";tab.append(group,detail);
+    tab.addEventListener("click",()=>{activeSlot=i;refreshPicker()});
+    el("slots").append(tab);slotButtons.push({tab,detail});
+  }
+  names.forEach((name,id)=>{
+    const button=node("button","choice"),icon=node("span","portrait");
+    button.type="button";icon.setAttribute("aria-hidden","true");
+    if(id>=1 && id<=13){
+      icon.className+=" fish";icon.style.backgroundPositionX=((id-1)*100/12)+"%";
+    }else{
+      if(id===14)icon.className+=" custom";
+      icon.textContent=id===0?"⤨":id===14?"▧":"—";
+    }
+    button.append(icon,node("span","",name));
+    button.addEventListener("click",()=>chooseField("reef_slot"+activeSlot,id));
+    el("choices").append(button);choiceButtons.push(button);
+  });
+  function speciesAt(i){return i===0?1:Number(el("reef_slot"+i).value)}
+  function countAt(i){return Number(el("reef_count"+(i+1)).value)}
+  function adjustCount(delta){
+    const value=countAt(activeSlot)+delta;
+    if(speciesAt(activeSlot)!==15 && value>=0 && value<=4)chooseField("reef_count"+(activeSlot+1),value);
+  }
+  el("reefLess").addEventListener("click",()=>adjustCount(-1));
+  el("reefMore").addEventListener("click",()=>adjustCount(1));
+  function refreshPicker(){
+    let total=0;
+    slotButtons.forEach(({tab,detail},i)=>{
+      const species=speciesAt(i),count=species===15?0:countAt(i);
+      total+=count;
+      detail.textContent=(i===0?"固定鱼种":names[species])+" · "+count+" 条";
+      tab.setAttribute("aria-pressed",String(i===activeSlot));
+    });
+    el("fixedSchool").textContent="共 "+total+" 条";
+    const selected=speciesAt(activeSlot),count=selected===15?0:countAt(activeSlot);
+    el("pickerLabel").textContent=slots[activeSlot];
+    el("reefQuantity").textContent=count+" / 4";
+    el("reefLess").disabled=count<=0;
+    el("reefMore").disabled=selected===15 || count>=4;
+    el("reefLess").setAttribute("aria-label","减少"+slots[activeSlot]+"数量");
+    el("reefMore").setAttribute("aria-label","增加"+slots[activeSlot]+"数量");
+    el("choices").hidden=activeSlot===0;
+    choiceButtons.forEach((b,i)=>b.setAttribute("aria-pressed",String(i===selected)));
+  }
+
   function mode(images){
     const real=el("style").value==="2";
     document.body.classList.toggle("realistic",real);
@@ -21,16 +76,23 @@ const EspressoUI = (() => {
       thumb.style.backgroundPosition=((bg-2)*100/5)+"% center";
     }
     el("espresso").hidden=!real;el("reefGroups").hidden=!real;
-    for(const name of ["small","big","scene"]) el(name).hidden=real;
-    const counts=numbers[Number(el("reef_density").value)-1] || numbers[1];
-    el("fixedSchool").textContent="固定霓虹灯鱼群 · "+counts[0]+" 条";
-    slots.forEach((name,i)=>el("reef_slot"+(i+1)+"_name").textContent=name+" · "+counts[i+1]+" 只");
+    for(const name of ["small","big","garden","scene"]) el(name).hidden=real;
+    if(real)refreshPicker();
   }
   function setOptions(s){
     const hasFish=!!s.fish_image || !!el("fishFile").files.length;
     const hasBg=!!s.bg_image || !!el("bgFile").files.length;
     el("reef_bg").querySelector('[value="8"]').disabled=!hasBg;
-    for(let i=1;i<=5;i++)el("reef_slot"+i).options[14].disabled=!hasFish;
+    choiceButtons[14].disabled=!hasFish;
+    choiceButtons[14].title=hasFish?"":"请先导入自定义鱼图";
+    const thumb=choiceButtons[14].firstElementChild;
+    if(s.fish_image){
+      const path=assetDir+"/user"+s.fish_image+"r0.bmp";
+      thumb.style.backgroundImage='url("/api/system/fs/file?path='+encodeURIComponent(path)+'")';
+      thumb.textContent="";
+    }else{
+      thumb.style.backgroundImage="";thumb.textContent="▧";
+    }
   }
   function canvas(w,h){const c=document.createElement("canvas");c.width=w;c.height=h;return c}
   // Make room by framing the complete photograph. Never threshold plant pixels.

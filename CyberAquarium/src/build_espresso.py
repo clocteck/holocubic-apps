@@ -86,6 +86,7 @@ def build(upstream, dest):
         previews.paste(scene.resize((160,120),Image.Resampling.LANCZOS),((i-2)*160,0))
     previews.save(dest/"scenes.png",optimize=True)
 
+    thumbs=Image.new("RGBA",(64*len(FISH),36))
     atlas = Image.open(Path(__file__).with_name("espresso-fish-atlas.png")).convert("RGBA")
     for index,(_,w,h) in enumerate(FISH):
         col,row=index%4,index//4
@@ -111,7 +112,12 @@ def build(upstream, dest):
             tile=tile.resize((w,h),Image.Resampling.LANCZOS)
             for side,im in (("r",tile),("l",ImageOps.mirror(tile))):
                 bmp565(dest/f"f{index+1}{side}{pose}.bmp",im)
-
+        with Image.open(dest/f"f{index+1}r0.bmp") as frame:
+            thumb=frame.convert("RGBA")
+            thumb.putdata([(r,g,b,255 if (r or g or b) else 0)
+                           for r,g,b,_ in struct.iter_unpack("4B",thumb.tobytes())])
+            thumbs.paste(thumb,(index*64+(64-w)//2,(36-h)//2))
+    thumbs.save(dest/"fish-picker.png",optimize=True)
     shutil.copyfile(upstream/"LICENSE",dest/"LICENSE.txt")
 
 

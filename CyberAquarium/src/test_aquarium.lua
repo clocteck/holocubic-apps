@@ -376,7 +376,27 @@ for style=1,2 do
     assert(x>garden.left and x<garden.right and y<garden.bottom and y>garden:surface(x))
   end
 end
-assert(not aquarium.valid(config({plant_style=0})) and not aquarium.valid(config({plant_style=4})))
+assert(not aquarium.valid(config({plant_style=0})) and not aquarium.valid(config({plant_style=5})))
+do
+  local plants=config({plant_style=4,pennywort=2,kelp=2,feather=2})
+  local pond=aquarium.new(plants)
+  assert(pond.config.plants==6 and #pond.plants==6)
+  local ranges={pennywort={21,25},kelp={29,33},feather={40,44}}
+  for _,plant in ipairs(pond.plants) do
+    local bounds=ranges[plant.kind]
+    assert(plant.height>=bounds[1] and plant.height<=bounds[2])
+  end
+  assert(not aquarium.valid(config({plant_style=4,kelp=4,pennywort=2,feather=1})))
+  local legacy=config({plants=5,plant_style=3});legacy.jelly,legacy.kelp,legacy.pennywort,legacy.feather=nil,nil,nil,nil
+  local upgraded=aquarium.saved_config(legacy)
+  assert(upgraded.jelly==0 and upgraded.kelp==2 and upgraded.pennywort==3 and upgraded.feather==0)
+  local j=config({jelly=10,large=0,x_tail=0,plume=0})
+  assert(aquarium.valid(j));pond:configure(j)
+  local jelly_count=0
+  for _,fish in ipairs(pond.fish) do if fish.id=="jelly" then jelly_count=jelly_count+1 end end
+  assert(jelly_count==10)
+  j.large=1;assert(not aquarium.valid(j))
+end
 local old_garden=config({plants=6,portion=3})
 old_garden.plant_style=nil
 local new_garden=aquarium.saved_config(old_garden)
@@ -408,8 +428,19 @@ assert(b and b.y == f.y and math.abs(b.x - f.x - f.facing*(f.species.half_width 
 
 local populated = config({large=1,x_tail=1,plume=1,minnow=2,tetra=1,blue_dart=1,pink_tetra=2,plants=6,bubbles=12,crabs=2})
 assert(aquarium.valid(populated))
-for _, bad in ipairs({{minnow=6}, {large=4}, {interval=19}, {plants=-1}, {sound=1.5}, {bubbles=13}, {other=1}}) do
+for _, bad in ipairs({{minnow=9}, {large=9}, {tetra=11}, {plume=11}, {interval=19}, {plants=-1}, {sound=1.5}, {bubbles=13}, {other=1}}) do
   assert(not aquarium.valid(config(bad)))
+end
+do
+  local full=config({large=10,x_tail=0,plume=0,minnow=10,tetra=0,blue_dart=0,pink_tetra=0})
+  assert(aquarium.valid(full) and aquarium.saved_config(full)==full)
+  local t=aquarium.new(full)
+  for i=1,60 do t:step(i/30,1/30) end
+  assert(#t.fish==20)
+  for _,fish in ipairs(t.fish) do assert(type(fish.color)=="number") end
+  full.minnow,full.tetra=4,6
+  t:configure(full)
+  assert(#t.fish==20)
 end
 local crowded = aquarium.new(populated)
 local first = crowded.fish[1]
@@ -543,6 +574,27 @@ end
 local converted=aquarium.saved_config(old_line)
 assert(converted.style==1 and converted.plants==6 and converted.large==1 and converted.interval==15)
 local stocked=config({style=2,reef_slot1=1,reef_slot2=2,reef_slot3=10,reef_slot4=7,reef_slot5=4})
+do
+  local old_dense=config({style=2,reef_density=3,reef_slot5=12})
+  for i=1,6 do old_dense["reef_count"..i]=nil end
+  local migrated=aquarium.saved_config(old_dense)
+  assert(migrated.reef_slot5==12 and migrated.reef_count1==4 and migrated.reef_count2==4 and migrated.reef_count6==2)
+  assert(not aquarium.valid(config({reef_density=0,reef_count1=-1})))
+  assert(not aquarium.valid(config({reef_count5=5})))
+  local custom=config({style=2,reef_density=0})
+  for i=1,6 do custom["reef_count"..i]=4 end
+  local t=aquarium.new(custom,real)
+  assert(#t.fish==24 and aquarium.saved_config(custom).reef_count6==4)
+  local member=t.fish[5]
+  custom.reef_count1=0;t:configure(custom)
+  assert(#t.fish==20 and t.fish[1]==member)
+  custom.reef_slot5=15;t:configure(custom)
+  assert(#t.fish==16)
+  for i=1,6 do custom["reef_count"..i]=0 end
+  t:configure(custom);t:step(1/30,1/30)
+  assert(#t.fish==0)
+  for key in pairs(real:required(custom)) do assert(key==real:background(custom)) end
+end
 assert(not aquarium.valid(config({reef_slot3=14})) and not aquarium.valid(config({reef_bg=8})))
 local retired=config({style=2,reef_bg=1,reef_air=3})
 local migrated_bg=aquarium.saved_config(retired)
@@ -638,7 +690,7 @@ assert(real:prepare(stocked))
 for _,density in ipairs({1,3}) do
   local c=config({style=2,reef_density=density})
   fish_tank:configure(c)
-  assert(#fish_tank.fish==(density==1 and 7 or 28))
+  assert(#fish_tank.fish==(density==1 and 7 or 20))
 end
 local bare=config({style=2,reef_slot1=15,reef_slot2=15,reef_slot3=15,reef_slot4=15,reef_slot5=15,reef_air=0})
 fish_tank:configure(bare)

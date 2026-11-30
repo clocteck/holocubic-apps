@@ -3,6 +3,11 @@ POWER-PILL/ASCII-Aquarium v2.39, fishSpecies[]. The Lua animation uses the
 character spacing and the vertical wave shown in the selection preview.
 https://github.com/POWER-PILL/ASCII-Aquarium/blob/ea7d01b33e04c1af5149996f84414aa44f9c0e38/ASCII_Aquarium_CYD/ASCII_Aquarium_CYD_2.39.ino#L1212-L1225
 
+The line jellyfish adapts the domed bell and swaying tentacles of
+drawJellyfish() in POWER-PILL/ASCII-Aquarium v2.39. The gradient and
+sixteen swim poses are drawn for this port by src/build_line_art.py.
+https://github.com/POWER-PILL/ASCII-Aquarium/blob/ea7d01b33e04c1af5149996f84414aa44f9c0e38/ASCII_Aquarium_CYD/ASCII_Aquarium_CYD_2.39.ino#L5118-L5146
+
 A4 is adapted from the add_old_fish() sprites in Asciiquarium.
 https://github.com/cmatsuoka/asciiquarium
 Copyright (C) 2003 Kirk Baucom. The upstream credits Joan Stark for most

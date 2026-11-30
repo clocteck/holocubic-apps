@@ -4,58 +4,123 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>赛博鱼缸 · 设置</title>
 <style>
-:root{color-scheme:dark;background:#070d12;color:#e7f4f2;font:16px/1.5 system-ui,sans-serif}
-*{box-sizing:border-box}body{max-width:680px;margin:0 auto;padding:18px 16px 30px}
-h1,h2,p{margin:0}h1{font-size:1.65rem;letter-spacing:.05em}h2,legend{font-size:1.06rem;font-weight:650}
-header{border-bottom:1px solid #34505a;padding-bottom:12px}header p,legend small{color:#93afb9;font-size:.87rem}
-legend small{font-weight:400;margin-left:.4em}
-.feed-grid{display:grid;column-gap:20px}
-@media(min-width:520px){.feed-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-fieldset{min-width:0;border:0;padding:0;margin:15px 0}legend{color:#7be1d8;padding:0}
-.row{min-height:40px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #1f313a;padding:5px 0}
-.row label{flex:1}.row code{color:#a6cad0;font:13px/1 monospace;white-space:pre}
-label[for="blue_dart"]+code{color:#0096ff}label[for="pink_tetra"]+code{color:#ff9ec8}
-label[for="plume"]+code{color:#62dbcf}label[for="x_tail"]+code{color:#ffb077}
-select{font:inherit;border-radius:6px;border:1px solid #3a5863;background:#10212a;color:inherit;padding:5px 9px}
-select:focus-visible{outline:2px solid #73e5dc;outline-offset:2px}
-output{font-size:.9rem;color:#a9d6ce}
-[hidden]{display:none!important}.muted{color:#93afb9;font-size:.87rem}details{margin-top:10px}summary{cursor:pointer;color:#a8d0c9}.upload{display:grid;gap:5px;margin-top:10px}.upload input{max-width:100%}
-body.realistic{background:linear-gradient(180deg,#13221e 0,#0d1716 260px,#0d1716 100%);color:#e6f1e5}
-.realistic legend{color:#b8d699}.habitat{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}
-#sceneThumb{width:112px;aspect-ratio:4/3;border:1px solid #39604e;border-radius:6px;background-size:600% 100%}
-@media(max-width:540px){#sceneThumb{width:78px}.habitat .feed-grid{grid-template-columns:1fr}.habitat{grid-template-columns:1fr}#sceneThumb{justify-self:end}}
-#live{font-variant-numeric:tabular-nums;margin-top:5px}
-@media(max-width:350px){body{padding:18px 12px}.row code{font-size:11px}}
+:root{
+  color-scheme:light;
+  --bg:#e9f3fa;--ink:#1b394c;--quiet:#3d5667;--accent:#165d82;--wash:#d7ecf9;
+  --panel:#f5faff;--tile:rgba(255,255,255,.62);--line:rgba(54,89,112,.23);
+  --tint-a:#a7d1ee;--tint-b:#a9dedb;--tint-c:#d0cce9;
+  font:15px/1.5 "DM Sans","Microsoft YaHei",system-ui,sans-serif;background:var(--bg)
+}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;isolation:isolate;color:var(--ink);background:var(--bg)}
+body.realistic{
+  --bg:#edf5ed;--ink:#203f38;--quiet:#3c584e;--accent:#206650;--wash:#d9eee1;--panel:#f6fbf6;
+  --line:rgba(52,93,76,.23);--tint-a:#b6dcbf;--tint-b:#a4d9d3;--tint-c:#eee0bd
+}
+body::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(ellipse 56% 48% at 8% 12%,var(--tint-a),transparent),
+             radial-gradient(ellipse 54% 59% at 97% 36%,var(--tint-b),transparent),
+             radial-gradient(ellipse 58% 50% at 40% 99%,var(--tint-c),transparent),var(--bg)
+}
+main{max-width:1160px;margin:auto;padding:32px clamp(14px,4vw,52px) 54px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:22px}
+h1,legend,h2,p{margin:0}h1{font-size:clamp(26px,4vw,42px);letter-spacing:-.035em;line-height:1.16}
+button,input,select{font:inherit}button,a,select{touch-action:manipulation}button{color:inherit;cursor:pointer}button:disabled{cursor:default}
+.home{display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:8px 14px;border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--panel);text-decoration:none;white-space:nowrap}
+.home:hover{border-color:var(--accent)}.telemetry{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;color:var(--quiet);font-size:.84rem;margin-top:8px;font-variant-numeric:tabular-nums}
+#notice{color:var(--accent)}#notice:empty{display:none}
+form{margin:0}fieldset{min-width:0;margin:0;border:1px solid var(--line);border-radius:18px;background:var(--panel);padding:18px}
+.home,fieldset{border-color:rgba(255,255,255,.88);box-shadow:inset 0 1px 0 #fff,0 7px 24px rgba(42,77,92,.09),0 0 0 1px rgba(65,94,103,.09)}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .home,fieldset{
+    background:linear-gradient(135deg,rgba(255,255,255,.78),rgba(255,255,255,.46));
+    -webkit-backdrop-filter:blur(16px) saturate(125%);backdrop-filter:blur(16px) saturate(125%)
+  }
+}
+@media(prefers-reduced-transparency:reduce){
+  .home,fieldset{background:var(--panel);-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+legend,.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+h2{font-size:1.15rem;letter-spacing:.015em}fieldset:disabled{opacity:.62}
+#appearance{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px;padding:12px 18px}
+.segment{display:flex;gap:4px;padding:3px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.52)}
+.segment button{border:0;background:transparent;color:var(--quiet);border-radius:8px;padding:8px 15px;min-height:38px;font-weight:600}
+.segment button[aria-pressed=true]{background:var(--accent);color:#fff;box-shadow:0 2px 5px rgba(35,75,92,.18)}
+#play{margin-bottom:16px}
+.play-options{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px}
+.play-options label{display:flex;align-items:center;gap:8px}#rodHelp{margin:10px 0 0}
+.layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(275px,.9fr);align-items:start;gap:16px}
+.column{display:grid;min-width:0;gap:16px}.section-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:14px}
+.muted,.section-head small{color:var(--quiet);font-size:.81rem}.section-head small{font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;min-height:46px;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}.row label{flex:1}.row select{max-width:66%}
+select{min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--tile);color:inherit;padding:3px 5px}
+option{color:var(--ink);background:var(--panel)}
+:where(button,a,select,summary,input):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+[hidden]{display:none!important}.habitat{display:grid;gap:10px}.habitat .row:last-child,.feed-grid .row:last-child{padding-bottom:2px}
+#sceneThumb{width:80px;height:60px;background-size:600% 100%;background-color:#000;border:1px solid var(--line);border-radius:9px;flex:none}
+details{margin-top:15px;border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;color:var(--quiet);font-size:.9rem}.upload{display:grid;gap:6px;margin-top:12px;font-size:.85rem}.upload input{max-width:100%}
+.upload input::file-selector-button{color:var(--accent);background:var(--tile);border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}
+.slot-grid{display:flex;gap:6px;flex-wrap:wrap;margin:3px 0 19px}
+.slot{display:grid;gap:2px;text-align:left;border:1px solid var(--line);background:var(--tile);border-radius:9px;padding:7px 10px;flex:1 1 84px}
+.slot strong{font-size:.84rem}.slot small{color:var(--quiet);font-size:.76rem}.slot[aria-pressed=true]{background:var(--wash);border-color:var(--accent)}
+.slot[aria-pressed=true] strong{color:var(--accent)}
+.group-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}.group-tools .step{width:auto}.group-tools .step span{min-width:3em}#pickerLabel{font-size:.94rem;font-weight:650}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:7px}
+.choice{position:relative;display:flex;flex-flow:column;align-items:center;justify-content:center;gap:3px;min-height:75px;padding:7px 2px;border:1px solid var(--line);border-radius:10px;background:var(--tile);font-size:.8rem}
+.choice:hover:enabled,.step button:hover:enabled,.slot:hover{border-color:var(--accent)}
+.choice[aria-pressed=true]{background:var(--wash);border-color:var(--accent)}.choice[aria-pressed=true]::after{content:"✓";position:absolute;right:5px;top:5px;width:16px;height:16px;line-height:16px;border-radius:50%;font-weight:bold;color:white;background:var(--accent)}
+.choice:disabled{opacity:.42}.portrait{display:grid;place-items:center;width:64px;height:36px;color:var(--quiet);font:23px/1 system-ui}
+.portrait.fish{background-image:url("fish-picker.png");background-size:1300% 100%;background-repeat:no-repeat}
+.portrait.custom{background-size:contain;background-repeat:no-repeat;background-position:center}
+.line-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(4px,.8vw,8px)}
+.line-fish{display:grid;align-content:space-between;justify-items:center;gap:5px;min-width:0;padding:9px 6px 8px;background:var(--tile);border:1px solid var(--line);border-radius:11px}
+.line-fish.active{background:var(--wash);border-color:var(--accent)}
+.line-fish code{display:grid;place-content:center;height:56px;white-space:pre;color:var(--accent);font:600 11px/1 "Courier New",monospace}
+#gardenGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.line-portrait{display:block;width:min(100%,64px);aspect-ratio:4/3;align-self:center;border-radius:7px;background:#203a47 url("line-choices.png") no-repeat;background-size:400% 100%}
+.line-fish .step{display:grid;grid-template-columns:minmax(0,1fr) 1.2em minmax(0,1fr);max-width:100px;gap:1px}
+.line-fish .step button{width:100%;max-width:36px;justify-self:center}.line-fish .step span{min-width:0}
+#blue_dart+code{color:#155a97}#pink_tetra+code{color:#97375d}
+#plume+code{color:#166958}#x_tail+code{color:#8b4819}
+.line-fish strong{font-size:.87rem}.step{display:flex;align-items:center;justify-content:center;gap:5px;width:100%}
+.step button{width:36px;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:1.1rem}.step button:disabled{opacity:.35}
+.step span{min-width:1.5em;text-align:center;font-variant-numeric:tabular-nums}
+@media(max-width:740px){main{max-width:580px;padding-top:20px}.layout{grid-template-columns:1fr}.column{gap:12px}header{margin-bottom:16px}}
+@media(max-width:420px){fieldset{padding:14px}.choices{grid-template-columns:repeat(3,minmax(0,1fr))}.slot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.slot{padding:6px 8px}.segment button{padding:7px 9px}#appearance{padding:11px 12px;gap:5px}#appearance h2{font-size:.95rem}.home{padding:7px 10px}.line-fish{padding:6px 2px}.line-fish code{font-size:clamp(7px,1.9vw,9px);height:46px}.line-fish strong{font-size:.74rem}.line-fish .step button{padding:0}.line-fish .step{font-size:.83rem}}
 </style>
 </head>
-<body>
-<header><h1>赛博鱼缸</h1><p id="live">正在连接鱼缸…</p><output role="status" id="notice"></output></header>
+<body><main>
+<header><div><h1>赛博鱼缸</h1><div class="telemetry"><p id="live">正在连接鱼缸…</p><output role="status" id="notice"></output></div></div><a href="/main" class="home" id="home"><span aria-hidden="true">←</span> 返回主页</a></header>
 <form id="controls">
-<fieldset disabled id="appearance"><legend>显示风格</legend>
-<div class="row"><label for="style">鱼缸风格</label><select id="style"><option value="1">线条鱼缸</option><option value="2">写实水族箱</option></select></div></fieldset>
-<fieldset disabled id="espresso" hidden><legend>水族箱</legend><div class="habitat"><div class="feed-grid">
-<div class="row"><label for="reef_bg">缸景</label><select id="reef_bg"><option value="0">启动时随机</option><option value="2">苔石浅滩</option><option value="3">密植草坪</option><option value="4">岩石小径</option><option value="5">林间束光</option><option value="6">沉木草岛</option><option value="7">暗砾孤石</option><option value="8">自定义背景</option></select></div>
-<div class="row"><label for="reef_density">鱼群密度</label><select id="reef_density"><option value="1">疏养</option><option value="2">标准</option><option value="3">密养</option></select></div>
+<fieldset disabled id="appearance"><legend>显示风格</legend><h2 aria-hidden="true">显示风格</h2><input id="style" type="hidden"><div class="segment" role="group" aria-label="显示风格"><button type="button" id="lineStyle" aria-pressed="false">线条鱼缸</button><button type="button" id="reefStyle" aria-pressed="false">写实水族箱</button></div></fieldset>
+<fieldset disabled id="play"><legend>互动模式</legend><div class="play-options"><h2 aria-hidden="true">互动模式</h2>
+<input type="hidden" id="fishing"><div class="segment" role="group" aria-label="互动模式"><button type="button" id="watchMode" aria-pressed="true">观赏</button><button type="button" id="fishMode" aria-pressed="false">钓鱼</button></div>
+<label id="difficultyRow" hidden>难度<select id="difficulty"><option value="3">简单 · 1.5 秒</option><option value="2">中等 · 1 秒</option><option value="1">困难 · 0.5 秒</option></select></label></div>
+<p class="muted" id="rodHelp">设备向后倾斜超过 35°，持续超过 2.5 秒可切换模式。</p></fieldset>
+<div class="layout"><div class="column">
+<fieldset disabled id="reefGroups" hidden><legend>鱼群配置</legend><div class="section-head"><h2 aria-hidden="true">鱼群配置</h2><small id="fixedSchool"></small></div><div class="slot-grid" role="group" aria-label="选择鱼群" id="slots"></div><div class="group-tools"><p id="pickerLabel"></p><div class="step" role="group" aria-label="鱼群数量"><button type="button" id="reefLess" aria-label="减少鱼群数量">−</button><span id="reefQuantity" aria-live="polite"></span><button type="button" id="reefMore" aria-label="增加鱼群数量">＋</button></div></div><div class="choices" role="group" aria-labelledby="pickerLabel" id="choices"></div></fieldset>
+<fieldset disabled id="small"><legend>小鱼</legend><div class="section-head"><h2 aria-hidden="true">小鱼</h2><small id="smallTotal"></small></div><div class="line-grid" id="smallGrid"></div></fieldset>
+<fieldset disabled id="big"><legend>大鱼</legend><div class="section-head"><h2 aria-hidden="true">大鱼</h2><small id="bigTotal"></small></div><div class="line-grid" id="bigGrid"></div></fieldset>
+<fieldset disabled id="garden"><legend>水草</legend><div class="section-head"><h2 aria-hidden="true">水草</h2><small id="gardenTotal"></small></div><input type="hidden" id="plant_style"><input type="hidden" id="plants"><div class="line-grid" id="gardenGrid"></div></fieldset>
+</div><div class="column">
+<fieldset disabled id="espresso" hidden><legend>水族箱</legend><div class="section-head"><h2 aria-hidden="true">水族箱</h2><div id="sceneThumb" role="img" aria-label="缸景预览"></div></div><div class="habitat"><div class="row"><label for="reef_bg">缸景</label><select id="reef_bg"><option value="0">启动时随机</option><option value="2">苔石浅滩</option><option value="3">密植草坪</option><option value="4">岩石小径</option><option value="5">林间束光</option><option value="6">沉木草岛</option><option value="7">暗砾孤石</option><option value="8">自定义背景</option></select></div>
+<div class="row"><label for="reef_density">鱼群预设</label><select id="reef_density"><option value="0">自定义</option><option value="1">疏养</option><option value="2">标准</option><option value="3">密养</option></select></div>
 <div class="row"><label for="reef_air">气泡模式</label><select id="reef_air"><option value="0">关闭</option><option value="1">单气柱</option><option value="2">双气柱</option><option value="3">双气柱＋鱼嘴和随机气泡</option></select></div>
-<div class="row"><label for="reef_light">水波光影</label><select id="reef_light"><option value="0">关闭</option><option value="1">柔和</option><option value="2">明亮</option></select></div></div><div id="sceneThumb" role="img" aria-label="缸景预览"></div></div>
+<div class="row"><label for="reef_light">水波光影</label><select id="reef_light"><option value="0">关闭</option><option value="1">柔和</option><option value="2">明亮</option></select></div></div>
 <details><summary>自定义背景与鱼图</summary>
 <label class="upload">背景图片<input id="bgFile" type="file" accept="image/jpeg,image/png"></label>
 <label class="upload">鱼图 · 透明 PNG，鱼头向右<input id="fishFile" type="file" accept="image/png"></label></details></fieldset>
-<fieldset disabled id="reefGroups" hidden><legend>鱼群配置</legend><p class="muted" id="fixedSchool"></p></fieldset>
-<fieldset disabled id="feeding"><legend>投喂</legend><div class="feed-grid">
-<div class="row"><label for="interval">自动间隔</label><select id="interval"><option value="-1">随机 30–60 秒</option><option value="15">15 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="120">2 分钟</option><option value="300">5 分钟</option><option value="0">关闭</option></select></div>
+<fieldset disabled id="scene"><legend>缸景</legend><div class="section-head"><h2 aria-hidden="true">缸景</h2></div>
+</fieldset>
+
+<fieldset disabled id="feeding"><legend>投喂</legend><div class="section-head"><h2 aria-hidden="true">投喂</h2></div><div class="feed-grid"><div class="row"><label for="interval">自动间隔</label><select id="interval"><option value="-1">随机 30–60 秒</option><option value="15">15 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="120">2 分钟</option><option value="300">5 分钟</option><option value="0">关闭</option></select></div>
 <div class="row"><label for="sound">声控灵敏度</label><select id="sound"><option value="0">关闭</option><option value="1">低</option><option value="2">中</option><option value="3">高</option></select></div>
 <div class="row"><label for="portion">出粮量</label><select id="portion"><option value="1">少 · 3–5 粒</option><option value="2">中 · 4–6 粒</option><option value="3">多 · 6–8 粒</option></select></div>
 <div class="row"><label for="hunger">饥饿程度</label><select id="hunger"><option value="3">高</option><option value="2">中</option><option value="1">低</option></select></div>
 </div></fieldset>
-<fieldset disabled id="small"><legend>小鱼 <small>最多 6 条</small></legend></fieldset>
-<fieldset disabled id="big"><legend>大鱼 <small>最多 3 条</small></legend></fieldset>
-
-<fieldset disabled id="scene"><legend>缸景</legend>
-<div class="row"><label for="plant_style">水草品种</label><select id="plant_style"><option value="3">混种</option><option value="1">枝叶草</option><option value="2">铜钱草</option></select></div>
-</fieldset>
-
-</form>
+</div></div></form></main>
 <script src="espresso-ui.js"></script>
 <script>
 "use strict";
@@ -67,48 +132,97 @@ const groups = {
   big: [
     ["plume","羽纹鱼","      \\:.   \n\\;, ,;\\\\\\,  \n \\\\;;:::::o>\n //;;:::::/ \n/;'  '///'  "],
     ["x_tail","宽身叉尾鱼","/  /\\  \nX<((o)>\n\\  \\/  "],
-    ["large","经典大鱼","><(::o )>"]
+    ["large","经典大鱼","   /^^\\   \n><(::o )> \n   \\__/   "],["jelly","线条水母",0]
   ],
-  scene: [["plants","水草（丛）",6],["bubbles","气泡上限",12],["crabs","线条螃蟹",2]]
+  garden: [["kelp","枝叶草",1],["pennywort","铜钱草",2],["feather","羽叶草",3]],
+  scene: [["bubbles","气泡上限",12],["crabs","线条螃蟹",2]]
 };
 const byId = id => document.getElementById(id);
-const fields = ["style","interval","sound","portion","hunger","plant_style",...EspressoUI.fieldNames];
-let assetDir="",savedConfig={},images={fish_image:0,bg_image:0};
-const fishLimits = {small:6,big:3};
+const fields = ["style","fishing","difficulty","interval","sound","portion","hunger","plants","plant_style",...EspressoUI.fieldNames];
+let reefPresets=[],assetDir="",savedConfig={},images={fish_image:0,bg_image:0};
+const stockLimits = {small:10,big:10,garden:6};
+const lineCards=new Map();
+function chooseField(key,value){
+  const input=byId(key);
+  if(input.value===String(value))return;
+  input.value=String(value);
+  input.dispatchEvent(new Event("change",{bubbles:true}));
+}
+byId("lineStyle").addEventListener("click",()=>chooseField("style",1));
+byId("reefStyle").addEventListener("click",()=>chooseField("style",2));
+byId("watchMode").addEventListener("click",()=>chooseField("fishing",0));
+byId("fishMode").addEventListener("click",()=>chooseField("fishing",1));
 for (const [group, entries] of Object.entries(groups)) {
   for (const [id,name,extra] of entries) {
-    const row = document.createElement("div"); row.className = "row";
-    const label = document.createElement("label"); label.htmlFor = id; label.textContent = name; row.append(label);
-    if (group !== "scene") {
-      const glyph = document.createElement("code"); glyph.textContent = extra; glyph.setAttribute("aria-hidden","true"); row.append(glyph);
+    fields.push(id);
+    if(group==="scene"){
+      const row=document.createElement("div"),label=document.createElement("label"),select=document.createElement("select");
+      row.className="row";label.htmlFor=id;label.textContent=name;select.id=id;
+      for(let n=0;n<=extra;n++)select.add(new Option(String(n),String(n)));
+      row.append(label,select);byId(group).append(row);continue;
     }
-    const select = document.createElement("select"); select.id = id;
-    for (let n=0; n <= (fishLimits[group] || extra); n++) select.add(new Option(String(n),String(n)));
-    row.append(select); byId(group).append(row); fields.push(id);
+    const input=document.createElement("input"),card=document.createElement("div"),glyph=document.createElement(typeof extra==="number"?"span":"code"),label=document.createElement("strong");
+    input.type="hidden";input.id=id;card.className="line-fish";
+    card.setAttribute("role","group");card.setAttribute("aria-label",name);
+    if(typeof extra==="number"){
+      glyph.className="line-portrait";glyph.style.backgroundPositionX=(extra*100/3)+"%";
+    }else glyph.textContent=extra;
+    glyph.setAttribute("aria-hidden","true");
+    label.textContent=name;
+    const step=document.createElement("div"),count=document.createElement("span");
+    step.className="step";
+    function adjust(delta){
+      const button=document.createElement("button");button.type="button";button.textContent=delta>0?"＋":"−";
+      button.setAttribute("aria-label",(delta>0?"增加":"减少")+name);
+      button.addEventListener("click",()=>chooseField(id,Number(input.value)+delta));
+      return button;
+    }
+    const minus=adjust(-1),plus=adjust(1);
+    step.append(minus,count,plus);card.append(input,glyph,label,step);
+    byId(group+"Grid").append(card);lineCards.set(id,{card,count,minus,plus});
   }
 }
 function updateLimits() {
-  for (const [group, cap] of Object.entries(fishLimits)) {
-    const values = groups[group].map(([id]) => byId(id));
-    const sum = values.reduce((total,s) => total + Number(s.value),0);
-    for (const s of values) for (const o of s.options) o.disabled = Number(o.value) > cap - sum + Number(s.value);
+  for(const [group,cap] of Object.entries(stockLimits)){
+    const total=groups[group].reduce((sum,[id])=>sum+Number(byId(id).value),0);
+    byId(group+"Total").textContent=total+" / "+cap+(group==="garden"?" 丛":" 条");
+    for(const [id] of groups[group]){
+      const n=Number(byId(id).value),view=lineCards.get(id);
+      view.count.textContent=String(n);view.minus.disabled=n<=0;view.plus.disabled=total>=cap;
+      view.card.classList.toggle("active",n>0);
+    }
   }
+  byId("lineStyle").setAttribute("aria-pressed",String(byId("style").value==="1"));
+  byId("reefStyle").setAttribute("aria-pressed",String(byId("style").value==="2"));
+  const fishing=byId("fishing").value==="1";
+  byId("watchMode").setAttribute("aria-pressed",String(!fishing));
+  byId("fishMode").setAttribute("aria-pressed",String(fishing));
+  byId("difficultyRow").hidden=!fishing;
+  for(const id of ["interval","sound","portion"])byId(id).disabled=fishing;
+  byId("rodHelp").textContent=fishing?"短按 Home 或手柄 A 抛竿，鱼咬饵时再按一次收竿。难度越高，鱼越谨慎。设备向后倾斜超过 35° 并持续超过 2.5 秒，可返回观赏。长按设备 Home 退出应用。":"设备向后倾斜超过 35°，持续超过 2.5 秒可切换模式。";
 }
+
 let revision,token,busy=false,saveTimer=0,retryMs=1500,pollEpoch=0;
+let returnHome=false;
 const pending=new Map(), uploads={bg_image:null,fish_image:null};
 const micLabels={off:"声控已关",busy:"麦克风忙，稍后重试",unavailable:"麦克风不可用",listening:"监听中"};
 const feedLabels={shake:"摇晃",sound:"声音",auto:"定时"};
 const notice=text=>{byId("notice").textContent=text};
 function hasEdits(){return pending.size>0 || !!uploads.bg_image || !!uploads.fish_image}
+byId("home").addEventListener("click",e=>{
+  if(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || (!busy && !hasEdits()))return;
+  e.preventDefault();returnHome=true;
+  if(!busy){clearTimeout(saveTimer);flush()}
+});
 function syncForm(s){
-  revision=s.revision;token=s.token;assetDir=s.asset_dir;savedConfig={...s.config};
+  revision=s.revision;token=s.token;assetDir=s.asset_dir;savedConfig={...s.config};reefPresets=s.reef_presets;
   images={fish_image:s.config.fish_image,bg_image:s.config.bg_image,random_bg:s.random_bg};
   for(const key of fields) if(!pending.has(key))byId(key).value=String(s.config[key]);
   EspressoUI.setOptions(images);EspressoUI.mode(images);updateLimits();
   for(const f of document.querySelectorAll("fieldset"))f.disabled=false;
 }
 function live(s){
-  const audio=micLabels[s.mic]||"声控待机";
+  const audio=s.config.fishing===1?"本次钓获 "+(s.caught||0)+" 条":micLabels[s.mic]||"声控待机";
   byId("live").textContent="缸内 "+s.food+" 粒 · 已吃 "+s.eaten+" 粒 · "+audio+
     (s.config.style===2 && s.fps ? " · "+s.fps+" FPS" : "");
   byId("live").title=(feedLabels[s.last_feed]?"上次投喂："+feedLabels[s.last_feed]+" · ":"")+"RMS "+s.rms;
@@ -133,7 +247,20 @@ byId("controls").addEventListener("change",e=>{
     uploads[key]={file,fish,id:EspressoUI.generation(),done:false,input:id};
     EspressoUI.setOptions(images);
     byId(select).value=fish?"14":"8";changed(select);
-  }else if(fields.includes(id)){changed(id)}else{return}
+  }else if(fields.includes(id)){
+    changed(id);
+    if(groups.garden.some(([key])=>key===id)){
+      byId("plant_style").value="4";changed("plant_style");
+    }
+    if(id==="reef_density" && Number(byId(id).value)>0){
+      const preset=reefPresets[Number(byId(id).value)-1];
+      preset.forEach((n,i)=>{
+        const key="reef_count"+(i+1);byId(key).value=String(n);changed(key);
+      });
+    }else if(id.startsWith("reef_count")){
+      byId("reef_density").value="0";changed("reef_density");
+    }
+  }else{return}
   EspressoUI.mode(images);updateLimits();retryMs=1500;
   notice("正在保存…");schedule(250);
 });
@@ -178,6 +305,7 @@ async function flush(){
     if(!r.ok){
       const failure=await r.json().catch(()=>({}));
       if(r.status===400 || r.status===422){
+        returnHome=false;
         notice(r.status===422?failure.error:"设置组合无效，请调整后重试");return;
       }
       throw Error("设备未能保存设置");
@@ -191,10 +319,12 @@ async function flush(){
     notice(hasEdits()?"正在保存…":"已自动保存");
     if(hasEdits())retry=150;
   }catch(err){
+    returnHome=false;
     if(err.badImage){notice(err.message);return}
     notice("尚未保存，正在重试…");retry=retryMs;retryMs=Math.min(8000,retryMs*2);
   }finally{
     busy=false;pollEpoch++;
+    if(returnHome && !hasEdits()){returnHome=false;location.assign(byId("home").href);return}
     if(retry!==null)schedule(retry);
     else if([...pending].some(([k,v])=>batch.get(k)!==v))schedule(250);
   }
