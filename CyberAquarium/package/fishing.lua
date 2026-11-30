@@ -5,9 +5,9 @@ local function clamp(v) return math.max(0,math.min(1,v)) end
 local function mix(a,b,t) return a+(b-a)*t end
 local function ease(t) return t*t*(3-2*t) end
 local difficulty={
-  {window=.5, wait=1.8, interest=.69},
-  {window=1, wait=1.35, interest=.85},
-  {window=1.5, wait=1, interest=1}
+  {window=.56, first_wait=2.05, wait=1.8, interest=.69},
+  {window=1, first_wait=.4, wait=1.35, interest=.85},
+  {window=1.5, first_wait=0, wait=1, interest=1}
 }
 local flight_time,respawn_delay=1.05,15
 local butt_x,butt_y=-5,48
@@ -175,7 +175,7 @@ function Fishing:advance(tank,now,dt)
     length=mix(6,length,ease(t))
     self.x=tip_x+9*math.sin(math.pi*t)+dx*length
     self.y=tip_y+dy*length
-    if t==1 then self.phase,self.visit="wait",now+tier.wait*math.random(7,17)/10 end
+    if t==1 then self.phase,self.visit="wait",now+tier.first_wait+tier.wait*math.random(7,17)/10 end
   elseif phase=="wait" or phase=="hooked" or phase=="empty" then
     local tug=self:tug(now)
     self.x=tip_x+dx*length-(self.side or 0)*tug*.42

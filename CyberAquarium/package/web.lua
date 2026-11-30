@@ -84,7 +84,7 @@ end
 
 function Web:start(tank, mic, get_reef, frames)
   local function state()
-    return {version="1.0.0", fps=frames.fps, frames=frames.count, period=frames.period,
+    return {version="1.0.1", fps=frames.fps, frames=frames.count, period=frames.period,
       asset_dir=self.directory.."/espresso", random_bg=tank.reef and tank.reef.random_bg, notice=self.notice, config=self.config, revision=self.revision, token=self.token, mic=mic.state,
       rms=math.floor(mic.rms + 0.5), feeds=tank.feeds, last_feed=tank.last_feed,
       reef_presets=self.aquarium.reef_presets,

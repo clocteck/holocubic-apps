@@ -24,7 +24,7 @@ local function bite(t,r)
   error("fish never bit the bait")
 end
 for _,style in ipairs({1,2}) do
-  for difficulty,window in ipairs({.5,1,1.5}) do
+  for difficulty,window in ipairs({.56,1,1.5}) do
     math.randomseed(140+style*10+difficulty)
     local t,r=setup(style,difficulty)
     bite(t,r)

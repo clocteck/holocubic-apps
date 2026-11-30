@@ -10,6 +10,7 @@ Aquarium.fish_row_height = 12
 
 local abs, sin, cos, sqrt = math.abs, math.sin, math.cos, math.sqrt
 local tau = 2 * math.pi
+local horizontal_gain = 1.30
 local fish_colors = {
   0xFF9A51, 0xFFC36A, 0xFFE477, 0xC8E981, 0x89E98F,
   0x6AE1AB, 0x62DBCF, 0x56D3EF, 0x69BBFF, 0x799CFF
@@ -25,9 +26,9 @@ local function smooth(value, target, rate, dt)
   return value + (target - value) * math.min(rate * dt, 1)
 end
 
-local function axis(angle, limit)
+local function axis(angle, limit, gain)
   angle = (angle + 180) % 360 - 180
-  local magnitude = clamp((abs(angle) - 2) / (limit - 2), 0, 1)
+  local magnitude = clamp((abs(angle) - 2) * gain / (limit - 2), 0, 1)
   return angle < 0 and -magnitude or magnitude
 end
 
@@ -298,8 +299,8 @@ local function update_orientation(tank, dt, elapsed)
     tank.neutral_roll = angle_delta(tank.neutral_roll + angle_delta(tank.roll,tank.neutral_roll)*blend, 0)
     tank.neutral_pitch = angle_delta(tank.neutral_pitch + angle_delta(tank.pitch,tank.neutral_pitch)*blend, 0)
   end
-  tank.target_x = -axis(angle_delta(tank.pitch,tank.neutral_pitch), 36)
-  tank.target_y = -axis(angle_delta(tank.roll,tank.neutral_roll), 32)
+  tank.target_x = -axis(angle_delta(tank.pitch,tank.neutral_pitch), 36, horizontal_gain)
+  tank.target_y = -axis(angle_delta(tank.roll,tank.neutral_roll), 32, 1)
 end
 
 function Aquarium:surface(x)
@@ -385,7 +386,7 @@ function Aquarium:sample(ax, ay, az, seq, now)
   local force = sqrt(ax * ax + ay * ay + az * az)
   if delta > 0.075 then self.still_for = 0 end
   if delta > 0.12 then
-    self.kick_x = clamp(self.kick_x + dx*105, -150, 150)
+    self.kick_x = clamp(self.kick_x + dx*105*horizontal_gain, -150, 150)
     self.kick_y = clamp(self.kick_y - dy*85 - dz*35, -110, 110)
   end
   if self.config.fishing==1 or now - self.fed_at < feed_cooldown or delta < 0.52 or abs(force - 1) < 0.23 then return end
