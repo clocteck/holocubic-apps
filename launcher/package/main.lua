@@ -24,6 +24,8 @@ local AP_IP_WAIT_MS = 5000
 local AP_POLICY_POLL_MS = 250
 local AUTOSTART_BOOT_WINDOW_MS = 5000
 local AUTOSTART_DELAY_MS = 200
+-- Upper bound for waiting on the AP policy before autostart; it normally ends earlier.
+local AUTOSTART_AP_WAIT_MS = AP_POLICY_START_DELAY_MS + AP_IP_WAIT_MS + 1000
 local APP_LIST_POLL_MS = 1000
 local HTTP_MAX_HANDLERS = 256
 local AUTOSTART_MARK_PATH = "/tmp/launcher_autostart_fired"
@@ -240,6 +242,7 @@ local STATE = {
   repeat_up = 0,
   up_launch_fired = false,
   autostart_fired = false,
+  autostart_timer = nil,
   app_list_signature = "",
   app_list_timer = nil,
   controller_timer = nil,
@@ -759,7 +762,7 @@ local function app_list_signature(list)
   return table.concat(ids, "\n")
 end
 
-local function load_apps(list)
+local function load_apps(list, select_id)
   STATE.icon_sizes = {}
   list = type(list) == "table" and list or (app.list() or {})
   STATE.app_list_signature = app_list_signature(list)
@@ -770,6 +773,12 @@ local function load_apps(list)
     end
   end
   STATE.apps = visible
+  for i, item in ipairs(visible) do
+    if item.id == select_id then
+      STATE.index = i
+      break
+    end
+  end
   clamp_index()
   render_initial()
   show_initial_labels()
@@ -833,6 +842,9 @@ launch_item = function(item)
   if not item then
     return
   end
+
+  -- A manual launch while autostart is still waiting cancels the autostart.
+  stop_timer("autostart_timer")
 
   -- 用户在启动判定完成前进入应用时，优先保留可恢复的网络入口。
   if STATE.ap_policy_timer then
@@ -938,11 +950,17 @@ local function schedule_autostart()
     run_autostart(true)
     return
   end
+  -- If the AP is to be switched off when online, let the AP policy finish first: launching the
+  -- app earlier stops the policy and leaves the AP on.
+  local waited_ms = 0
   local t = tmr.create()
-  t:alarm(AUTOSTART_DELAY_MS, tmr.ALARM_SINGLE, function(self)
-    pcall(function()
-      self:unregister()
-    end)
+  STATE.autostart_timer = t
+  t:alarm(AUTOSTART_DELAY_MS, tmr.ALARM_AUTO, function()
+    waited_ms = waited_ms + AUTOSTART_DELAY_MS
+    if not AP_PREFERRED_ENABLED and STATE.ap_policy_timer and waited_ms < AUTOSTART_AP_WAIT_MS then
+      return
+    end
+    stop_timer("autostart_timer")
     run_autostart(true)
   end)
 end
@@ -983,7 +1001,8 @@ local function build_ui()
 end
 
 build_ui()
-load_apps()
+-- Show the autostart app instead of the first one while autostart is pending.
+load_apps(nil, should_autostart() and AUTOSTART_APP_ID or nil)
 start_app_list_watch()
 apply_timezone()
 sync_ntp_once()
