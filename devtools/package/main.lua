@@ -8,7 +8,7 @@ end
 DEVTOOLS = {}
 local APP = DEVTOOLS
 
-APP.VERSION = "2026-08-04-devtools-app-rescan-v8"
+APP.VERSION = "1.0.4"
 APP.ROOT_PATH = "/sd"
 APP.APPS_PATH = "/sd/apps"
 APP.SERVICE_ID = "devtools"
@@ -18,6 +18,7 @@ APP.RUN_APP_DIR = "/sd/apps/devrun"
 APP.RUN_APP_MAIN = "/sd/apps/devrun/main.lua"
 APP.RUN_APP_INFO = "/sd/apps/devrun/app.info"
 APP.MAX_FILE_SIZE = 64 * 1024 * 1024
+APP.MAX_MEDIA_FILE_SIZE = 0x7fffffff
 APP.CHUNK_SIZE = 256 * 1024
 APP.PREVIEW_TEXT_LIMIT = 256 * 1024
 APP.PREVIEW_MEDIA_LIMIT = 3 * 1024 * 1024
@@ -458,15 +459,14 @@ local function write_request_body_to_file(req, fd, base_offset, total_size)
       written = written + n
     end
   end
-  fd:flush()
   return written
 end
 
-local function prepare_upload_file(path, offset, total)
+local function prepare_upload_file(path, offset, total, is_media_part)
   if total < 0 then
     return nil, "invalid total size"
   end
-  if total > APP.MAX_FILE_SIZE then
+  if total > (is_media_part and APP.MAX_MEDIA_FILE_SIZE or APP.MAX_FILE_SIZE) then
     return nil, "file too large"
   end
   if offset < 0 or offset > total then
@@ -485,6 +485,9 @@ local function prepare_upload_file(path, offset, total)
   end
   if not st then
     return nil, "resume target missing"
+  end
+  if is_media_part and offset ~= st.size then
+    return nil, "media upload offset does not match file size"
   end
   if offset > (st.size or 0) then
     return nil, "offset beyond file size"
@@ -946,18 +949,32 @@ function APP.api_upload(req)
   end
   local offset = to_int(q.offset, 0)
   local total = to_int(q.total, -1)
-  local fd, open_err = prepare_upload_file(path, offset, total)
+  -- Launcher stages large AVI/WAV outputs here before publishing the final name.
+  local media_id = path:match("^/sd/videos/%.holo%-media%-(%x+)%.part$")
+  local is_media_part = media_id ~= nil and #media_id == 32
+  local media_path
+  if q.media_name ~= nil then
+    local name = q.media_name
+    local ext = ext_lower(name)
+    if not is_media_part or name:find('[%c/\\:*?"<>|]') or (ext ~= "avi" and ext ~= "wav") then
+      return error_response("400 Bad Request", "invalid media name")
+    end
+    media_path = sibling_path_with_name(path, name)
+  end
+  local fd, open_err = prepare_upload_file(path, offset, total, is_media_part)
   if not fd then
     return error_response(open_err == "file too large" and "413 Payload Too Large" or "400 Bad Request", open_err or "open failed")
   end
-  if total == 0 and offset == 0 then
+  if total == 0 and offset == 0 and not is_media_part then
     fd:flush()
     fd:close()
     mark_action("upload", basename(path))
     update_screen()
     return json_response("200 OK", { ok = true, path = path, next_offset = 0, total = 0, done = true })
   end
-  local written, write_err = write_request_body_to_file(req, fd, offset, total)
+  local write_limit = is_media_part and (offset + math.min(total - offset, APP.CHUNK_SIZE)) or total
+  local written, write_err = write_request_body_to_file(req, fd, offset, write_limit)
+  local flushed = written and fd:flush()
   fd:close()
   if not written then
     return error_response("400 Bad Request", write_err or "write failed")
@@ -966,6 +983,29 @@ function APP.api_upload(req)
   local st = file.stat(path)
   if not st or st.is_dir then
     return error_response("500 Internal Server Error", "write result invalid")
+  end
+  if is_media_part then
+    if not flushed then
+      return error_response("500 Internal Server Error", "media chunk flush failed")
+    end
+    if written == 0 or st.size ~= next_offset then
+      return error_response("400 Bad Request", "invalid media chunk size")
+    end
+    if media_path then
+      if next_offset ~= total then
+        return error_response("400 Bad Request", "incomplete media upload")
+      end
+      if file.stat(media_path) then
+        return error_response("409 Conflict", "target path already exists")
+      end
+      local renamed, rename_err = safe_rename(path, media_path)
+      if not renamed then
+        return error_response("500 Internal Server Error", rename_err)
+      end
+      path = media_path
+    elseif next_offset == total then
+      return error_response("400 Bad Request", "media name required for final chunk")
+    end
   end
   mark_action("upload", basename(path))
   update_screen()

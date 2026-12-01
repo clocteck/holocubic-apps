@@ -69,7 +69,11 @@ tmr = {
 
 assert(host_loadfile(main_path))()
 local first = assert(DEVTOOLS)
-assert(first.VERSION == "2026-07-15-devtools-folder-transfer-v6")
+local manifest_path = main_path:gsub("[^/\\]+$", "app.info")
+local manifest = assert(io.open(manifest_path, "r"))
+local package_version = assert(("\n" .. manifest:read("*a")):match("\nversion%s*=%s*([%d.]+)"))
+manifest:close()
+assert(first.VERSION == package_version)
 assert(first.generation == 1)
 assert(routes["POST /devtools/api/reload"] == first.api_reload)
 
