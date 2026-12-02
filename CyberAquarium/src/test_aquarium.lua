@@ -653,7 +653,52 @@ for mode,n in ipairs({1,2,4}) do
   for _,b in ipairs(t.bubbles) do assert(b.source==1) end
 end
 local assets,freed={},{}
+local pose_reads,open_packs=0,0
+file.open=function(path,mode)
+  assert(mode=="r" and path:match("%.pak$"))
+  local f=io.open(path,"rb")
+  if not f then return nil end
+  open_packs=open_packs+1
+  assert(open_packs==1,"keep at most one pack descriptor open")
+  return {seek=function(_,...)return f:seek(...) end,
+    read=function(_,n)
+      if n>8 then pose_reads=pose_reads+1 end
+      return f:read(n)
+    end,
+    close=function()f:close();open_packs=open_packs-1 end}
+end
+local function reads() return #assets+pose_reads end
+local tiles,next_tile={},0
+LV_IMG_CF_TRUE_COLOR_CHROMA_KEYED,LV_OBJ_FLAG_HIDDEN=7,1
+lv_scr_act=function()return 1 end
+lv_canvas_create=function(_,w,h,fmt)
+  assert(fmt==LV_IMG_CF_TRUE_COLOR_CHROMA_KEYED)
+  next_tile=next_tile+1; tiles[next_tile]={w=w,h=h};return next_tile
+end
+lv_obj_add_flag=function(id,flag)assert(tiles[id] and flag==LV_OBJ_FLAG_HIDDEN)end
+lv_obj_del=function(id)assert(tiles[id]);tiles[id]=nil end
+lv_canvas_frame_begin=function(id)assert(tiles[id] and not tiles[id].writing);tiles[id].writing=true end
+lv_canvas_frame_end=function(id)assert(tiles[id].writing);tiles[id].writing=false end
+lv_canvas_blit_rgb565=function(id,x,y,w,h,data,opts)
+  local tile=tiles[id]
+  assert(tile.writing and x==0 and y==0 and w==tile.w and h==tile.h and #data==w*h*2 and opts.full_rewrite)
+  tile.data=data
+end
+local function drawn_source(source)
+  if source.canvas_id then
+    local tile=assert(tiles[source.canvas_id])
+    assert(not tile.writing)
+    return assert(tile.data)
+  end
+  assert(not freed[source.handle])
+  return assert(assets[source.handle])
+end
 lv_img_load_bmp565=function(path)
+  -- The device's previously imported fish still consists of individual BMPs.
+  if path:match("/user1[01][lr]%d%.bmp$") then
+    assets[#assets+1]=path
+    return #assets
+  end
   local f=io.open(path,"rb")
   if not f then return 0 end
   assert(f:read(2)=="BM")
@@ -663,27 +708,29 @@ lv_img_load_bmp565=function(path)
 end
 lv_img_free_handle=function(h) assert(not freed[h]);freed[h]=true end
 assert(real:prepare_frame(fish_tank,true) and real.pending)
-assert(#assets<=#fish_tank.fish+1)
+assert(reads()<=#fish_tank.fish+1)
 lv_canvas_fill_bg=function(_,color,opacity) assert(color==0 and opacity==255) end
 local file_draws=0
 lv_canvas_draw_img=function(_,x,y,source)
-  assert(assets[source.handle] and not freed[source.handle])
-  if assets[source.handle]:match("/bg%d%.bmp$") then assert(x==0 and y==85) end
+  drawn_source(source)
+  if source.handle and assets[source.handle]:match("/bg%d%.bmp$") then assert(x==0 and y==85) end
   file_draws=file_draws+1
 end
 lv_canvas_draw_line=function()end
 lv_canvas_draw_arc=function()end
+assert(real:stage_fish_frames(fish_tank))
 real:draw(1,fish_tank)
 assert(file_draws==#fish_tank.fish+1)
 for i=1,300 do
   fish_tank:step(10+i/30,1/30)
   assert(real:prepare_frame(fish_tank))
+  assert(real:stage_fish_frames(fish_tank))
   real:draw(1,fish_tank)
   if not real.pending then break end
 end
 assert(not real.pending)
-local size=#assets
-assert(real:prepare(stocked) and #assets==size)
+local size=reads()
+assert(real:prepare(stocked) and reads()==size)
 local missing=config({style=2,reef_bg=8,bg_image=120})
 assert(not real:prepare(missing))
 assert(real:prepare(stocked))
@@ -710,16 +757,16 @@ local upgraded=assert(aquarium.saved_config(old_settings))
 assert(upgraded.style==2 and upgraded.hunger==3 and upgraded.chibi8==1 and upgraded.chibi_plants==2)
 local pixel=config({style=3})
 local pt=aquarium.new(pixel,real)
-local before_switch=#assets
+local before_switch=reads()
 assert(#pt.fish==8 and real:prepare(pixel))
-assert(#assets==before_switch+9,"switch should load one planted strip and eight initial poses")
+assert(reads()==before_switch+9,"switch should load one planted strip and eight initial poses")
 real:trim(pixel)
 local function draw_pixel_frame()
   local draws={}
   lv_canvas_draw_img=function(_,_,_,source)
-    assert(source and not freed[source.handle])
-    draws[#draws+1]=assets[source.handle]
+    draws[#draws+1]=drawn_source(source)
   end
+  assert(real:stage_fish_frames(pt))
   real:draw(1,pt)
   assert(draws[1]:match("/qbed"..pt.config.chibi_plants.."%.bmp$"))
   return draws
@@ -729,11 +776,11 @@ real:trim(converted)
 assert(real.discard)
 assert(real:prepare(pixel))
 real:trim(pixel)
-assert(#assets==before_switch+9 and not real.discard,"rapid return should reuse live handles")
+assert(reads()==before_switch+9 and not real.discard,"rapid return should reuse live poses")
 while real.pending do
-  local previous=#assets
+  local previous=reads()
   assert(real:prepare_frame(pt))
-  assert(#assets==previous+1)
+  assert(reads()==previous+1)
 end
 local headings={}
 for step=3,-3,-1 do
@@ -741,11 +788,17 @@ for step=3,-3,-1 do
   local calls=draw_pixel_frame()
   assert(#calls==9)
   if step==0 then
-    for i=1,8 do assert(calls[i+1]:match("q"..i.."r15%.bmp$")) end
+    for i=1,8 do assert(calls[i+1]==real.cache["q"..i.."r15"]) end
   end
   headings[step]=calls[2]
 end
 assert(headings[-2]~=headings[2] and headings[-1]~=headings[1])
+local hooked=table.remove(pt.fish,1)
+local caught_canvas=hooked.frame.canvas_id
+pt.angling={phase="lift",fish=hooked,air_x=120,air_y=30,scale=.6}
+assert(#draw_pixel_frame()==9 and hooked.frame.canvas_id==caught_canvas)
+pt.angling=nil
+table.insert(pt.fish,1,hooked)
 for _,n in ipairs({4,6,2}) do
   local c=config({style=3,chibi_plants=n})
   assert(real:prepare(c))
@@ -755,7 +808,23 @@ for _,n in ipairs({4,6,2}) do
 end
 assert(pt:feed(1,"sound"))
 pt:step(1.033,.033)
+for _,id in ipairs({10,11}) do
+  local c=config({style=2,reef_density=0,reef_slot2=14,reef_count3=1,fish_image=id})
+  assert(real:prepare(c))
+  pt:configure(c);real:trim(c)
+  assert(real:stage_fish_frames(pt))
+  local saw_import=false
+  for _,f in ipairs(pt.fish) do
+    if f.breed==14 then
+      assert(f.poses==(id==10 and 3 or 10))
+      assert(assets[f.frame.handle]:match("/user"..id.."[lr]%d%.bmp$"))
+      saw_import=true
+    end
+  end
+  assert(saw_import)
+end
 real:trim()
+assert(open_packs==0 and not next(tiles))
 for h=1,#assets do assert(freed[h]) end
 print("PASS chibi stock migration, keyed assets, swim/turn headings and feeding")
 print("PASS Espresso stock, habitat, cache, settings migration and line-mode return")

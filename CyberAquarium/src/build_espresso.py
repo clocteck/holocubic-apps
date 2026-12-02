@@ -44,11 +44,10 @@ def frame_backdrop(photo):
     raise ValueError("Edited backdrop needs more open water")
 
 
-def bmp565(path, image, *, backdrop=False):
+def pixels565(image, *, backdrop=False):
     im = image.convert("RGBA")
     w, h = im.size
-    stride = (w*2+3) & ~3
-    pixels = bytearray(stride*h)
+    pixels = bytearray(w*h*2)
     for y in range(h):
         for x in range(w):
             r,g,b,a = im.getpixel((x,y))
@@ -59,7 +58,32 @@ def bmp565(path, image, *, backdrop=False):
                 r,g,b = round(r*opacity),round(g*opacity),round(b*opacity)
             word = ((r>>3)<<11) | ((g>>2)<<5) | (b>>3)
             # The HoloCubic canvas uses RGB565 black as its transparency key.
-            struct.pack_into("<H", pixels, (h-1-y)*stride+2*x, word if backdrop else ((word or 0x20) if a >= 50 else 0))
+            struct.pack_into("<H", pixels, (y*w+x)*2, word if backdrop else ((word or 0x20) if a >= 50 else 0))
+    return pixels
+
+
+def write_fish_pack(path, frames, *, shared_front=False):
+    """AQF1: four one-byte geometry/count fields, then tight top-down LE RGB565.
+    All right poses precede the left poses; chibi shares its final front view.
+    """
+    w,h=frames[0].size
+    left=frames[:-1] if shared_front else frames
+    with path.open("wb") as out:
+        out.write(struct.pack("<4s4B",b"AQF1",w,h,len(frames),len(frames)+len(left)))
+        for frame in frames:
+            out.write(pixels565(frame))
+        for frame in left:
+            out.write(pixels565(ImageOps.mirror(frame)))
+
+
+def bmp565(path, image, *, backdrop=False):
+    w,h=image.size
+    raw=pixels565(image,backdrop=backdrop)
+    stride=(w*2+3)&~3
+    pixels=bytearray(stride*h)
+    for y in range(h):
+        offset=(h-1-y)*stride
+        pixels[offset:offset+w*2]=raw[y*w*2:(y+1)*w*2]
     if backdrop:
         # Rows are bottom-up. The canvas supplies the common black band, with
         # the built-in bitmap drawn at y=85. Reject any loss of RGB565 detail.
@@ -96,6 +120,7 @@ def build(upstream, dest):
         if not box:
             raise ValueError(f"Empty atlas cell {index+1}")
         sprite=ImageOps.contain(cell.crop(box),((w-2)*3,(h-5)*3),Image.Resampling.LANCZOS)
+        frames=[]
         for pose in range(10):
             phase=2*math.pi*pose/8
             tile=Image.new("RGBA",(w*3,h*3))
@@ -110,13 +135,11 @@ def build(upstream, dest):
                 front.paste(tile.resize((turn_w,tile.height),Image.Resampling.LANCZOS),((tile.width-turn_w)//2,0))
                 tile=front
             tile=tile.resize((w,h),Image.Resampling.LANCZOS)
-            for side,im in (("r",tile),("l",ImageOps.mirror(tile))):
-                bmp565(dest/f"f{index+1}{side}{pose}.bmp",im)
-        with Image.open(dest/f"f{index+1}r0.bmp") as frame:
-            thumb=frame.convert("RGBA")
-            thumb.putdata([(r,g,b,255 if (r or g or b) else 0)
-                           for r,g,b,_ in struct.iter_unpack("4B",thumb.tobytes())])
-            thumbs.paste(thumb,(index*64+(64-w)//2,(36-h)//2))
+            frames.append(tile)
+        write_fish_pack(dest/f"f{index+1}.pak",frames)
+        thumb=Image.frombytes("RGB",(w,h),bytes(pixels565(frames[0])),"raw","BGR;16").convert("RGBA")
+        thumb.putalpha(thumb.convert("L").point(lambda v: 255 if v else 0))
+        thumbs.paste(thumb,(index*64+(64-w)//2,(36-h)//2))
     thumbs.save(dest/"fish-picker.png",optimize=True)
     shutil.copyfile(upstream/"LICENSE",dest/"LICENSE.txt")
 

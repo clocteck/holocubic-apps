@@ -2,7 +2,7 @@
 from pathlib import Path
 import math
 from PIL import Image, ImageFilter, ImageOps
-from build_espresso import bmp565
+from build_espresso import bmp565, write_fish_pack
 
 ROOT = Path(__file__).resolve().parent
 ART = ROOT / "chibi-art"
@@ -159,10 +159,7 @@ def build():
     tiles=split_sheet(ART/"small.png")+split_sheet(ART/"large.png")
     for i,poses in enumerate(tiles):
         frames=render_species(i,poses)
-        for n,frame in enumerate(frames):
-            bmp565(DEST/f"q{i+1}r{n}.bmp",frame)
-            if n != SWIM+2:
-                bmp565(DEST/f"q{i+1}l{n}.bmp",ImageOps.mirror(frame))
+        write_fish_pack(DEST/f"q{i+1}.pak",frames,shared_front=True)
         face=frames[0]
         picker.paste(face,(i*64+(64-face.width)//2,(40-face.height)//2))
     picker.save(DEST/"choices.png",optimize=True)

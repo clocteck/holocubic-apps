@@ -35,7 +35,7 @@ local pools={{1,6,8,9,10,11,12,13,5},{2,6,8,9,10,11,13},{2,6,8,9,10,11,13},{3,7}
 local function pick(t) return t[math.random(#t)] end
 
 function Reef.new(dir)
-  local self=setmetatable({dir=dir, cache={}, choices={}, random_bg=math.random(2,7)},Reef)
+  local self=setmetatable({dir=dir,cache={},choices={},tiles={},draw_epoch=0,random_bg=math.random(2,7)},Reef)
   for i,pool in ipairs(pools) do self.choices[i]=pick(pool) end
   return self
 end
@@ -96,37 +96,88 @@ function Reef:required(c,first_only)
   return files
 end
 
+function Reef:close_pack()
+  if self.pack then self.pack:close();self.pack=nil end
+  self.pack_path=nil
+end
+
+-- Each species has one seekable file. Keep at most one descriptor open and
+-- retain only requested poses, so the first screen does not read whole packs.
+function Reef:read_pose(path,kind,poses,count,index)
+  local w,h=kind.half_width*2,kind.half_height*2
+  local bytes=w*h*2
+  if self.pack_path~=path then
+    self:close_pack()
+    local fd=file.open(path,"r")
+    if not fd then return nil end
+    if fd:read(8)~="AQF1"..string.char(w,h,poses,count) or fd:seek("end",0)~=8+bytes*count then
+      fd:close();return nil
+    end
+    self.pack,self.pack_path=fd,path
+  end
+  local offset=8+index*bytes
+  if self.pack:seek("set",offset)==offset then
+    local data=self.pack:read(bytes)
+    if data and #data==bytes then return data end
+  end
+  self:close_pack()
+  return nil
+end
+
 function Reef:load_bitmap(key)
   local folder=key:sub(1,1)=="q" and "/chibi/" or "/espresso/"
+  local prefix,id,side,pose=key:match("^([fq])(%d+)([lr])(%d+)$")
+  if prefix then
+    local pixel=prefix=="q"
+    local poses=pixel and swim_poses+3 or 10
+    local count=poses*2-(pixel and 1 or 0)
+    local kind=kinds[tonumber(id)+(pixel and 15 or 0)]
+    local index=tonumber(pose)+(side=="l" and poses or 0)
+    local path=self.dir..folder..prefix..id..".pak"
+    local data=self:read_pose(path,kind,poses,count,index)
+    if not data then return false,"无法读取鱼的动作帧 "..key end
+    self.cache[key]=data
+    return true
+  end
   local ok,h=pcall(lv_img_load_bmp565,self.dir..folder..key..".bmp")
   if not ok or type(h)~="number" or h<=0 then return false, "无法载入鱼缸素材 "..key end
   self.cache[key]={handle=h}
   return true
 end
 
+local function release_source(source)
+  if type(source)=="table" then lv_img_free_handle(source.handle) end
+end
+
 -- The Q tank needs just the planted strip and one visible pose of each stocked kind.
 function Reef:prepare(c)
   local added={}
+  local missing={}
   for key in pairs(self:required(c,true)) do
-    if not self.cache[key] then
-      local ok,why=self:load_bitmap(key)
-      if not ok then
-        for _,k in ipairs(added) do lv_img_free_handle(self.cache[k].handle); self.cache[k]=nil end
-        return false,why
-      end
-      added[#added+1]=key
+    if not self.cache[key] then missing[#missing+1]=key end
+  end
+  table.sort(missing) -- consecutive poses share a single open species pack
+  for _,key in ipairs(missing) do
+    local ok,why=self:load_bitmap(key)
+    if not ok then
+      for _,k in ipairs(added) do release_source(self.cache[k]);self.cache[k]=nil end
+      self:close_pack()
+      return false,why
     end
+    added[#added+1]=key
   end
   return true
 end
 
 function Reef:trim(c)
+  self:close_pack()
+  if not c or c.style==1 then self:trim_tiles() end
   local keep=c and self:required(c) or {}
   local discard={}
   for key,source in pairs(self.cache) do
     if keep[key] then keep[key]=nil
     elseif c then discard[key]=true
-    else lv_img_free_handle(source.handle); self.cache[key]=nil end
+    else release_source(source); self.cache[key]=nil end
   end
   self.pending=next(keep) and keep or nil
   self.discard=next(discard) and discard or nil
@@ -136,7 +187,7 @@ end
 -- the render loop can release them, or reuse them on a quick switch back.
 function Reef:release_unused()
   local key=next(self.discard)
-  lv_img_free_handle(self.cache[key].handle)
+  release_source(self.cache[key])
   self.cache[key],self.discard[key]=nil,nil
   if not next(self.discard) then self.discard=nil end
 end
@@ -270,6 +321,58 @@ function Reef:sprite_source(f)
   return self.cache[f.display_key] or self.cache[first_pose(f.image,f.group)]
 end
 
+function Reef:trim_tiles(epoch)
+  for fish,tile in pairs(self.tiles) do
+    if tile.epoch~=epoch then
+      lv_obj_del(tile.canvas_id)
+      self.tiles[fish],fish.frame=nil,nil
+    end
+  end
+end
+
+local rewrite={full_rewrite=true}
+function Reef:stage_fish(f)
+  local source=self:sprite_source(f)
+  if type(source)=="table" then -- imported fish use the original BMP handle
+    f.frame=source
+    return true
+  end
+  if not source then return nil end
+  local tile=self.tiles[f]
+  local w,h=f.species.half_width*2,f.species.half_height*2
+  if not tile then
+    local id=lv_canvas_create(lv_scr_act(),w,h,LV_IMG_CF_TRUE_COLOR_CHROMA_KEYED)
+    if not id or id<=0 then return nil end
+    lv_obj_add_flag(id,LV_OBJ_FLAG_HIDDEN)
+    tile={canvas_id=id}
+    self.tiles[f]=tile
+  end
+  tile.epoch=self.draw_epoch
+  if tile.pixels~=source then
+    lv_canvas_frame_begin(tile.canvas_id)
+    lv_canvas_blit_rgb565(tile.canvas_id,0,0,w,h,source,rewrite)
+    lv_canvas_frame_end(tile.canvas_id)
+    tile.pixels=source
+  end
+  f.frame=tile
+  return true
+end
+
+-- Commit the small keyed canvases before opening the main canvas frame.
+-- Fish of the same species can show different poses, including the lifted catch.
+function Reef:stage_fish_frames(tank)
+  self.draw_epoch=self.draw_epoch+1
+  for _,f in ipairs(tank.fish) do
+    if not self:stage_fish(f) then return false,"无法准备鱼的画面" end
+  end
+  local rod=tank.angling
+  if rod and rod.phase=="lift" then
+    if not self:stage_fish(rod.fish) then return false,"无法准备钓获画面" end
+  end
+  self:trim_tiles(self.draw_epoch)
+  return true
+end
+
 function Reef:warm_chibi(tank)
   local key
   local rod=tank.angling
@@ -286,7 +389,7 @@ function Reef:warm_chibi(tank)
   local ok,why=self:load_bitmap(key)
   if not ok then return false,why end
   self.pending[key]=nil
-  if not next(self.pending) then self.pending=nil end
+  if not next(self.pending) then self.pending=nil;self:close_pack() end
   return true
 end
 
@@ -330,7 +433,7 @@ function Reef:prepare_frame(tank,first)
     end
   end
   local key=next(self.pending)
-  if not key then self.pending=nil
+  if not key then self.pending=nil;self:close_pack()
   elseif not loaded then
     local ok,why=self:load_bitmap(key)
     if not ok then return false,why end
@@ -366,13 +469,13 @@ function Reef:draw(canvas,tank)
     local x,y=f.x,f.y
     if c.fishing==1 and tank.angling then x,y=tank.angling:position(f,now) end
     lv_canvas_draw_img(canvas,floor(x-f.species.half_width+0.5),
-      floor(y-f.species.half_height+0.5),self:sprite_source(f))
+      floor(y-f.species.half_height+0.5),f.frame)
   end
   local rod=tank.angling
   if rod and rod.phase=="lift" then
     local f=rod.fish
     local w,h=math.floor(f.species.half_width),math.floor(f.species.half_height)
-    lv_canvas_draw_img(canvas,floor(rod.air_x-w+.5),floor(rod.air_y-h+.5),self:sprite_source(f),
+    lv_canvas_draw_img(canvas,floor(rod.air_x-w+.5),floor(rod.air_y-h+.5),f.frame,
       {zoom=floor(rod.scale*256+.5),pivot={x=w,y=h},antialias=true})
   end
   for _,p in ipairs(tank.food) do
