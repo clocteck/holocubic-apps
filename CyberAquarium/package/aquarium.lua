@@ -91,7 +91,7 @@ Aquarium.defaults = {
   large=0, x_tail=1, plume=1, jelly=0, minnow=0, tetra=0, blue_dart=1, pink_tetra=1,
   plants=3, plant_style=3, bubbles=6, crabs=1, interval=-1, sound=2, portion=2, hunger=2
 }
-local reef_defaults = {style=1, reef_bg=5, reef_density=2, reef_air=2, reef_light=1,
+local reef_defaults = {style=1, chibi_plants=2, reef_bg=5, reef_density=2, reef_air=2, reef_light=1,
   fishing=0,difficulty=3,
   reef_slot1=0, reef_slot2=2, reef_slot3=10, reef_slot4=3, reef_slot5=4, fish_image=0, bg_image=0}
 Aquarium.reef_presets={{2,1,1,1,1,1},{4,2,2,1,2,1},{4,4,4,3,3,2}}
@@ -112,17 +112,19 @@ function Aquarium.apply_presets(c)
   end
   return c
 end
+for i=1,8 do reef_defaults["chibi"..i]=1 end
 for k,v in pairs(reef_defaults) do Aquarium.defaults[k]=v end
 Aquarium.apply_presets(Aquarium.defaults)
 local line_group_limit=10
 local limits = {
   fishing=1,difficulty=3,
-  style=2, reef_bg=8, reef_density=3, reef_air=3, reef_light=2, fish_image=16777215, bg_image=16777215,
+  style=3, reef_bg=8, reef_density=3, reef_air=3, reef_light=2, fish_image=16777215, bg_image=16777215,
   reef_slot1=15, reef_slot2=15, reef_slot3=15, reef_slot4=15, reef_slot5=15,
   plants=6, plant_style=4, kelp=6, pennywort=6, feather=6, bubbles=12, crabs=2, sound=3, portion=3, hunger=3
 }
 for _,id in ipairs(fish_order) do limits[id]=line_group_limit end
 for group=1,6 do limits["reef_count"..group]=4 end
+for i=1,8 do limits["chibi"..i]=4 end
 local portions = {{3,5}, {4,6}, {6,8}}
 local appetites = {
   {notice=0, pursuit=1, pause=1},
@@ -139,7 +141,9 @@ function Aquarium.valid(c)
     if type(n) ~= "number" or n % 1 ~= 0 or n < 0 or n > limit then return false end
   end
   if c.style<1 or c.difficulty<1 or c.reef_bg==1 or (c.reef_bg==8 and c.bg_image==0) then return false end
+  if c.chibi_plants~=2 and c.chibi_plants~=4 and c.chibi_plants~=6 then return false end
   for i=1,5 do if c["reef_slot"..i]==14 and c.fish_image==0 then return false end end
+  if c.chibi1+c.chibi2+c.chibi3+c.chibi4>10 or c.chibi5+c.chibi6+c.chibi7+c.chibi8>10 then return false end
   for key in pairs(c) do
     if Aquarium.defaults[key] == nil then return false end
   end
@@ -235,7 +239,7 @@ function Aquarium:configure(c)
     self.bubbles,self.food,self.pours={},{},{}
     self.next_bubble=self.time
   end
-  if c.style==2 then self.reef:stock(self,c) else stock_lines(self,c) end
+  if c.style~=1 then self.reef:stock(self,c) else stock_lines(self,c) end
   self.stock,self.fish=self.fish,{}
   for _,f in ipairs(self.stock) do
     if not f.respawn_at then self.fish[#self.fish+1]=f end
@@ -257,7 +261,7 @@ function Aquarium:configure(c)
       end
     end
   end
-  local bubble_limit=c.style==2 and c.reef_air*8 or c.bubbles
+  local bubble_limit=c.style~=1 and c.reef_air*8 or c.bubbles
   while #self.bubbles > bubble_limit do table.remove(self.bubbles) end
   self.appetite = appetites[c.hunger]
   if self.angling then self.angling:configure(self,self.config,c) end
@@ -305,7 +309,7 @@ end
 
 function Aquarium:surface(x)
   local fraction = (x - self.left) / (self.right - self.left)
-  if self.config.style==2 then
+  if self.config.style~=1 then
     local level=self.config.fishing==1 and 58 or 17
     return level-(fraction*2-1)*self.flow_x*11+sin(fraction*tau-self.time*2.8)*1.5
   end
@@ -401,7 +405,7 @@ end
 
 local function mouth_offset(fish)
   if fish.id=="jelly" then return 0 end
-  return fish.species.half_width - 3
+  return fish.species.mouth or fish.species.half_width - 3
 end
 
 local function assign_food(tank, now)
@@ -654,7 +658,7 @@ function Aquarium:step(now, dt, elapsed)
     end
     if not fish.entering then bite_near_mouth(self,fish,now) end
   end
-  if self.config.style==2 then
+  if self.config.style~=1 then
     self.reef:animate(self,dt)
     self.reef:bubbles(self,now,dt)
   else update_bubbles(self,now,dt) end

@@ -8,10 +8,12 @@ local function get_reef()
   if not reef then reef=dofile(directory .. "/espresso.lua").new(directory) end
   return reef
 end
-local tank = Aquarium.new(web.config,web.config.style==2 and get_reef() or nil)
+local tank = Aquarium.new(web.config,web.config.style~=1 and get_reef() or nil)
 tank.angling=dofile(directory.."/fishing.lua").new()
-local interval = 33 -- Both styles target 30 fps.
-local frames = {count=0, fps=0, period=interval}
+local function frame_period()
+  return tank.config.style==3 and 40 or 33
+end
+local frames = {count=0, fps=0, period=frame_period()}
 
 local root = lv_scr_act()
 lv_obj_clean(root)
@@ -175,7 +177,8 @@ end
 
 local function render(first)
   local now = tank.time
-  if tank.config.style==2 and (first or reef.pending) then
+  if reef and reef.discard then reef:release_unused() end
+  if tank.config.style~=1 and (first or reef.pending) then
     local ready,why=reef:prepare_frame(tank,first)
     if not ready then
       local fallback={}
@@ -195,7 +198,7 @@ local function render(first)
   end
   prepare_catch(now)
   lv_canvas_frame_begin(canvas)
-  if tank.config.style==2 then
+  if tank.config.style~=1 then
     reef:draw(canvas,tank)
     if tank.config.fishing==1 then tank.angling:draw(canvas,tank) end
     lv_canvas_frame_end(canvas)
@@ -267,6 +270,12 @@ local function tick()
     return
   end
   local now_ms = millis()
+  local period=frame_period()
+  if period~=frames.period then
+    timer:interval(period)
+    frames.period,frames.fps=period,0
+    sample_start,sample_count=now_ms,0
+  end
   local elapsed = ((now_ms - last_ms) & 0x7fffffff) / 1000
   local dt = math.min(elapsed, 0.16)
   local now = tank.time + elapsed
@@ -308,7 +317,7 @@ app.on("imu", function(_,roll,pitch,gx,gy,gz,ts)
   input:orientation(roll,ts or millis())
 end)
 assert(app.set_home_exit(false))
-timer:alarm(interval, tmr.ALARM_AUTO, function()
+timer:alarm(frames.period, tmr.ALARM_AUTO, function()
   local ok, err = pcall(tick)
   if not ok then
     print("Cyber Aquarium: " .. tostring(err))

@@ -60,7 +60,7 @@ end
 
 local function visible_nose(f)
   local facing=f.turn_step and f.turn_step/3 or f.facing
-  return facing*(f.id=="jelly" and 0 or f.species.half_width-3)
+  return facing*(f.id=="jelly" and 0 or f.species.mouth or f.species.half_width-3)
 end
 
 -- The line acts like a damped pendulum. Tilt sets its resting angle;
@@ -149,7 +149,7 @@ local function visit_bait(self,tank,now)
   local best=math.huge
   for _,f in ipairs(tank.fish) do
     if not f.entering then
-      local dx=math.abs(self.x-f.x)-(f.id=="jelly" and 0 or f.species.half_width-3)
+      local dx=math.abs(self.x-f.x)-(f.id=="jelly" and 0 or f.species.mouth or f.species.half_width-3)
       local dy=self.y-f.y
       local score=math.sqrt(dx*dx+dy*dy)+math.random()*36
       if f==self.last_visitor then score=score+48 end
@@ -279,7 +279,7 @@ local function draw_bite(canvas,style,x,y,side,age)
         local py=y+v[2]*spread+6*t*t
         ring(canvas,px,py,v[3],i%2==0 and 0xE8A052 or 0xFFDE8B,fade,v[3])
       end
-      if style==2 then
+      if style~=1 then
         -- Small bubbles escape the mouth behind the cloud of food.
         ring(canvas,x-side*(6+5*t),y-5-14*t,2,0xDBF8FF,fade,1)
         ring(canvas,x+side*(5+3*t),y-5-10*t,1,0xAAE2EF,fade,1)
@@ -296,7 +296,7 @@ end
 function Fishing:draw(canvas,tank)
   local phase=self.phase
   local tx,ty,bend=self:tip(tank,tank.time)
-  if tank.config.style==2 then
+  if tank.config.style~=1 then
     local last=tank:surface(0)
     for sx=16,320,16 do
       local y=tank:surface(sx);line(canvas,sx-16,last,sx,y,0x8BCBCD,122);last=y

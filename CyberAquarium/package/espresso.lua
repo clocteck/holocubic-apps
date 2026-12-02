@@ -13,6 +13,23 @@ for id,v in ipairs({
 }) do
   kinds[id]={half_width=v[1]/2, half_height=v[2]/2, depth=v[3], speed=v[4]}
 end
+-- Pixel swim boxes match src/build_chibi.py. Each species has its own beat.
+local chibi={
+  {36,28,110,19,7.2},{40,32,169,13,5.1},{43,31,73,26,6.2},{34,32,130,6,3.4},
+  {63,37,184,13,3.9},{54,34,146,17,5.4},{61,40,119,15,4.0},{64,34,90,28,8.0}
+}
+for i,v in ipairs(chibi) do
+  kinds[15+i]={half_width=v[1]/2,half_height=v[2]/2,depth=v[3],speed=v[4],beat=v[5],
+    mouth=i==4 and 0 or nil}
+end
+local swim_poses=13
+local function group_count(c) return c.style==3 and #chibi or 6 end
+local function first_pose(image,group)
+  return image..(group%2==1 and "r0" or "l0")
+end
+local function members(c,group)
+  return c[(c.style==3 and "chibi" or "reef_count")..group]
+end
 -- Fixed neon school followed by the five assignable places in the upstream sketch.
 local pools={{1,6,8,9,10,11,12,13,5},{2,6,8,9,10,11,13},{2,6,8,9,10,11,13},{3,7},{4,12}}
 local function pick(t) return t[math.random(#t)] end
@@ -24,21 +41,26 @@ function Reef.new(dir)
 end
 
 function Reef:species(c, group)
+  if c.style==3 then return 15+group end
   if group==1 then return 1 end
   local value=c["reef_slot"..(group-1)]
   return value==0 and self.choices[group-1] or math.tointeger(value)
 end
 
 local function prefix(c,id)
+  if c.style==3 then return "q"..(id-15) end
   return id==14 and string.format("user%d",c.fish_image) or ("f"..id)
 end
 
 function Reef:background(c)
+  if c.style==3 then return string.format("qbed%d",c.chibi_plants) end
+  if c.style~=2 then return nil end
   if c.reef_bg==8 then return string.format("userbg%d",c.bg_image) end
   return string.format("bg%d",c.reef_bg==0 and self.random_bg or c.reef_bg)
 end
 
 function Reef:pose_count(c,id)
+  if c.style==3 then return swim_poses+3 end
   if id~=14 then return 10 end
   -- Custom fish imported with 0.3.0/0.3.1 have three poses. They remain usable.
   if self.custom_id~=c.fish_image then
@@ -49,16 +71,24 @@ function Reef:pose_count(c,id)
   return self.custom_poses
 end
 
-function Reef:required(c)
+function Reef:required(c,first_only)
   local files={}
-  if c.style==2 then
-    files[self:background(c)]=true
-    for group=1,6 do
+  if c.style~=1 then
+    local bg=self:background(c)
+    if bg then files[bg]=true end
+    for group=1,group_count(c) do
       local id=self:species(c,group)
-      if c["reef_count"..group]>0 and kinds[id] then
+      if members(c,group)>0 and kinds[id] then
         local key=prefix(c,id)
-        for _,side in ipairs({"l","r"}) do
-          for pose=0,self:pose_count(c,id)-1 do files[key..side..pose]=true end
+        if c.style==3 and first_only then
+          files[first_pose(key,group)]=true
+        else
+          for _,side in ipairs({"l","r"}) do
+            local last=self:pose_count(c,id)-1
+            -- The symmetric straight-on chibi pose is shared by both directions.
+            if c.style==3 and side=="l" then last=last-1 end
+            for pose=0,last do files[key..side..pose]=true end
+          end
         end
       end
     end
@@ -67,16 +97,17 @@ function Reef:required(c)
 end
 
 function Reef:load_bitmap(key)
-  local ok,h=pcall(lv_img_load_bmp565,self.dir.."/espresso/"..key..".bmp")
-  if not ok or type(h)~="number" or h<=0 then return false,"无法载入写实素材 "..key end
+  local folder=key:sub(1,1)=="q" and "/chibi/" or "/espresso/"
+  local ok,h=pcall(lv_img_load_bmp565,self.dir..folder..key..".bmp")
+  if not ok or type(h)~="number" or h<=0 then return false, "无法载入鱼缸素材 "..key end
   self.cache[key]={handle=h}
   return true
 end
 
--- Settings changes validate all selected assets before committing the change.
+-- The Q tank needs just the planted strip and one visible pose of each stocked kind.
 function Reef:prepare(c)
   local added={}
-  for key in pairs(self:required(c)) do
+  for key in pairs(self:required(c,true)) do
     if not self.cache[key] then
       local ok,why=self:load_bitmap(key)
       if not ok then
@@ -91,19 +122,31 @@ end
 
 function Reef:trim(c)
   local keep=c and self:required(c) or {}
+  local discard={}
   for key,source in pairs(self.cache) do
     if keep[key] then keep[key]=nil
+    elseif c then discard[key]=true
     else lv_img_free_handle(source.handle); self.cache[key]=nil end
   end
   self.pending=next(keep) and keep or nil
+  self.discard=next(discard) and discard or nil
+end
+
+-- Each native handle release is synchronous too. Retain the handles until
+-- the render loop can release them, or reuse them on a quick switch back.
+function Reef:release_unused()
+  local key=next(self.discard)
+  lv_img_free_handle(self.cache[key].handle)
+  self.cache[key],self.discard[key]=nil,nil
+  if not next(self.discard) then self.discard=nil end
 end
 
 function Reef:stock(tank,c)
   local previous={}
   for _,fish in ipairs(tank.fish) do previous[fish.id]=fish end
   local fish={}
-  for group=1,6 do
-    local n=c["reef_count"..group]
+  for group=1,group_count(c) do
+    local n=members(c,group)
     local id=self:species(c,group)
     local kind=kinds[id]
     if kind then
@@ -145,7 +188,7 @@ end
 function Reef:animate(tank,dt)
   for _,f in ipairs(tank.fish) do
     local speed=math.abs(f.vx)+0.35*math.abs(f.vy)
-    f.swim_phase=(f.swim_phase+dt*(4.6+math.min(speed,70)*0.055))%(2*math.pi)
+    f.swim_phase=(f.swim_phase+dt*((f.species.beat or 4.6)+math.min(speed,70)*0.055))%(2*math.pi)
     -- Rotate through narrower profiles on a change of heading; keep the
     -- position and phase continuous even if a food target changes mid-turn.
     -- -3 and +3 are the two full profiles, six rendered frames apart.
@@ -183,7 +226,7 @@ function Reef:bubbles(tank,now,dt)
         for _=1,#tank.fish do
           local f=tank.fish[i]
           if f.breed~=5 then
-            x=f.x+(f.turn_step/3)*(f.species.half_width-3)
+            x=f.x+(f.turn_step/3)*(f.species.mouth or f.species.half_width-3)
             y=f.y
             break
           end
@@ -205,7 +248,11 @@ end
 local function sprite_key(f)
   local side=f.turn_step>=0 and "r" or "l"
   local pose
-  if f.poses==3 then
+  if f.poses==swim_poses+3 then
+    local yaw=math.abs(f.turn_step)
+    if yaw==0 then return f.image.."r"..(swim_poses+2) end
+    pose=yaw==3 and floor(f.swim_phase*swim_poses/(2*math.pi)+.5)%swim_poses or swim_poses+2-yaw
+  elseif f.poses==3 then
     local stroke=sin(f.swim_phase)
     pose=stroke>0.38 and 1 or stroke< -0.38 and 2 or 0
   elseif math.abs(f.turn_step)<=1 then pose=9
@@ -214,15 +261,54 @@ local function sprite_key(f)
   return f.image..side..pose
 end
 
+function Reef:sprite_source(f)
+  local key=sprite_key(f)
+  if self.cache[key] then
+    f.display_key=key
+    return self.cache[key]
+  end
+  return self.cache[f.display_key] or self.cache[first_pose(f.image,f.group)]
+end
+
+function Reef:warm_chibi(tank)
+  local key
+  local rod=tank.angling
+  if rod and rod.phase=="lift" then key=sprite_key(rod.fish) end
+  if not self.pending[key] then
+    local n=#tank.fish
+    for i=1,n do
+      local j=((self.warm_cursor or 0)+i-1)%n+1
+      key=sprite_key(tank.fish[j])
+      if self.pending[key] then self.warm_cursor=j;break end
+    end
+  end
+  if not self.pending[key] then key=next(self.pending) end
+  local ok,why=self:load_bitmap(key)
+  if not ok then return false,why end
+  self.pending[key]=nil
+  if not next(self.pending) then self.pending=nil end
+  return true
+end
+
 -- Load the exact poses needed for this frame. Warm one additional pose on
 -- frames that required no reads, until the entire selected stock is cached.
 function Reef:prepare_frame(tank,first)
+  if tank.config.style==3 then
+    if first then
+      local ok,why=self:prepare(tank.config)
+      if not ok then return false,why end
+      self:trim(tank.config)
+    elseif self.pending then return self:warm_chibi(tank) end
+    return true
+  end
   if first then
     self.pending=self:required(tank.config)
     local bg=self:background(tank.config)
-    local ok,why=self:load_bitmap(bg)
-    if not ok then return false,why end
-    self.pending[bg]=nil
+    if bg then
+      local ok,why=self:load_bitmap(bg)
+      if not ok then return false,why end
+      self.pending[bg]=nil
+    end
   end
   if not self.pending then return true end
   local loaded=first
@@ -257,11 +343,13 @@ function Reef:draw(canvas,tank)
   local c,now=tank.config,tank.time
   -- The image loader keys out RGB565 zero; clear the canvas so those pixels stay black.
   lv_canvas_fill_bg(canvas,0x000000,255)
-  -- Packaged backdrops omit their first 85 black rows. Imports are full height.
-  local background_y=c.reef_bg==8 and 0 or 85
-  lv_canvas_draw_img(canvas,0,background_y,self.cache[self:background(c)])
+  local bg=self:background(c)
+  if bg then
+    local y=c.style==3 and 120 or (c.reef_bg==8 and 0 or 85)
+    lv_canvas_draw_img(canvas,0,y,self.cache[bg])
+  end
   -- Small moving caustic highlights over the sand and stone.
-  if c.reef_light>0 then
+  if c.style==2 and c.reef_light>0 then
     for i=1,11 do
       local x=floor((i*73+sin(now*.53+i)*9)%320)
       local y=floor(154+(i*31)%75+sin(now*.74+i)*2)
@@ -278,13 +366,13 @@ function Reef:draw(canvas,tank)
     local x,y=f.x,f.y
     if c.fishing==1 and tank.angling then x,y=tank.angling:position(f,now) end
     lv_canvas_draw_img(canvas,floor(x-f.species.half_width+0.5),
-      floor(y-f.species.half_height+0.5),self.cache[sprite_key(f)])
+      floor(y-f.species.half_height+0.5),self:sprite_source(f))
   end
   local rod=tank.angling
   if rod and rod.phase=="lift" then
     local f=rod.fish
     local w,h=math.floor(f.species.half_width),math.floor(f.species.half_height)
-    lv_canvas_draw_img(canvas,floor(rod.air_x-w+.5),floor(rod.air_y-h+.5),self.cache[sprite_key(f)],
+    lv_canvas_draw_img(canvas,floor(rod.air_x-w+.5),floor(rod.air_y-h+.5),self:sprite_source(f),
       {zoom=floor(rod.scale*256+.5),pivot={x=w,y=h},antialias=true})
   end
   for _,p in ipairs(tank.food) do

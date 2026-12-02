@@ -67,8 +67,9 @@ const EspressoUI = (() => {
   }
 
   function mode(images){
-    const real=el("style").value==="2";
+    const style=el("style").value,real=style==="2",chibi=style==="3";
     document.body.classList.toggle("realistic",real);
+    document.body.classList.toggle("chibi",chibi);
     const bg=Number(el("reef_bg").value)||images.random_bg||5,thumb=el("sceneThumb");
     thumb.hidden=!real || bg===8;
     if(!thumb.hidden){
@@ -76,7 +77,8 @@ const EspressoUI = (() => {
       thumb.style.backgroundPosition=((bg-2)*100/5)+"% center";
     }
     el("espresso").hidden=!real;el("reefGroups").hidden=!real;
-    for(const name of ["small","big","garden","scene"]) el(name).hidden=real;
+    for(const name of ["small","big","garden","scene"]) el(name).hidden=real || chibi;
+    for(const name of ["chibiSmall","chibiBig","chibiGarden"]) el(name).hidden=!chibi;
     if(real)refreshPicker();
   }
   function setOptions(s){

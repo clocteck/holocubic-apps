@@ -84,7 +84,7 @@ end
 
 function Web:start(tank, mic, get_reef, frames)
   local function state()
-    return {version="1.0.1", fps=frames.fps, frames=frames.count, period=frames.period,
+    return {version="1.1.1", fps=frames.fps, frames=frames.count, period=frames.period,
       asset_dir=self.directory.."/espresso", random_bg=tank.reef and tank.reef.random_bg, notice=self.notice, config=self.config, revision=self.revision, token=self.token, mic=mic.state,
       rms=math.floor(mic.rms + 0.5), feeds=tank.feeds, last_feed=tank.last_feed,
       reef_presets=self.aquarium.reef_presets,
@@ -102,6 +102,9 @@ function Web:start(tank, mic, get_reef, frames)
   self:register(httpd.GET, "/fish-picker.png", function()
     return {type="image/png",status="200 OK",body=assert(file.getcontents(self.directory.."/espresso/fish-picker.png"))}
   end)
+  self:register(httpd.GET, "/chibi-choices.png", function()
+    return {type="image/png",status="200 OK",body=assert(file.getcontents(self.directory.."/chibi/choices.png"))}
+  end)
   self:register(httpd.GET, "/line-choices.png", function()
     return {type="image/png",status="200 OK",body=assert(file.getcontents(self.directory.."/line/choices.png"))}
   end)
@@ -116,7 +119,7 @@ function Web:start(tank, mic, get_reef, frames)
     if doc.token ~= self.token then return response({error="expired"}, "403 Forbidden") end
     if doc.revision ~= self.revision then return response({error="conflict"}, "409 Conflict") end
     self.aquarium.apply_presets(doc.config)
-    local reef=doc.config.style==2 and get_reef() or tank.reef
+    local reef=doc.config.style~=1 and get_reef() or tank.reef
     if reef then
       local ready,why=reef:prepare(doc.config)
       if not ready then return response({error=why}, "422 Unprocessable Entity") end

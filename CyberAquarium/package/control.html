@@ -17,6 +17,10 @@ body.realistic{
   --bg:#edf5ed;--ink:#203f38;--quiet:#3c584e;--accent:#206650;--wash:#d9eee1;--panel:#f6fbf6;
   --line:rgba(52,93,76,.23);--tint-a:#b6dcbf;--tint-b:#a4d9d3;--tint-c:#eee0bd
 }
+body.chibi{
+  --bg:#f6f2e5;--ink:#283f3b;--quiet:#4c645a;--accent:#277467;--wash:#d8eee0;--panel:#faf8ef;
+  --line:rgba(56,90,71,.24);--tint-a:#cbddbd;--tint-b:#afdcd5;--tint-c:#efd1aa
+}
 body::before{
   content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   background:radial-gradient(ellipse 56% 48% at 8% 12%,var(--tint-a),transparent),
@@ -76,6 +80,7 @@ details{margin-top:15px;border-top:1px solid var(--line);padding-top:12px}summar
 .portrait.custom{background-size:contain;background-repeat:no-repeat;background-position:center}
 .line-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(4px,.8vw,8px)}
 .line-fish{display:grid;align-content:space-between;justify-items:center;gap:5px;min-width:0;padding:9px 6px 8px;background:var(--tile);border:1px solid var(--line);border-radius:11px}
+.chibi-portrait{display:block;width:min(100%,64px);aspect-ratio:8/5;image-rendering:pixelated;background:url("chibi-choices.png") no-repeat;background-size:800% 100%}
 .line-fish.active{background:var(--wash);border-color:var(--accent)}
 .line-fish code{display:grid;place-content:center;height:56px;white-space:pre;color:var(--accent);font:600 11px/1 "Courier New",monospace}
 #gardenGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -88,23 +93,27 @@ details{margin-top:15px;border-top:1px solid var(--line);padding-top:12px}summar
 .step button{width:36px;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:1.1rem}.step button:disabled{opacity:.35}
 .step span{min-width:1.5em;text-align:center;font-variant-numeric:tabular-nums}
 @media(max-width:740px){main{max-width:580px;padding-top:20px}.layout{grid-template-columns:1fr}.column{gap:12px}header{margin-bottom:16px}}
-@media(max-width:420px){fieldset{padding:14px}.choices{grid-template-columns:repeat(3,minmax(0,1fr))}.slot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.slot{padding:6px 8px}.segment button{padding:7px 9px}#appearance{padding:11px 12px;gap:5px}#appearance h2{font-size:.95rem}.home{padding:7px 10px}.line-fish{padding:6px 2px}.line-fish code{font-size:clamp(7px,1.9vw,9px);height:46px}.line-fish strong{font-size:.74rem}.line-fish .step button{padding:0}.line-fish .step{font-size:.83rem}}
+@media(max-width:420px){#appearance{flex-wrap:wrap}fieldset{padding:14px}.choices{grid-template-columns:repeat(3,minmax(0,1fr))}.slot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.slot{padding:6px 8px}.segment button{padding:7px 9px}#appearance{padding:11px 12px;gap:5px}#appearance h2{font-size:.95rem}.home{padding:7px 10px}.line-fish{padding:6px 2px}.line-fish code{font-size:clamp(7px,1.9vw,9px);height:46px}.line-fish strong{font-size:.74rem}.line-fish .step button{padding:0}.line-fish .step{font-size:.83rem}}
 </style>
 </head>
 <body><main>
 <header><div><h1>赛博鱼缸</h1><div class="telemetry"><p id="live">正在连接鱼缸…</p><output role="status" id="notice"></output></div></div><a href="/main" class="home" id="home"><span aria-hidden="true">←</span> 返回主页</a></header>
 <form id="controls">
-<fieldset disabled id="appearance"><legend>显示风格</legend><h2 aria-hidden="true">显示风格</h2><input id="style" type="hidden"><div class="segment" role="group" aria-label="显示风格"><button type="button" id="lineStyle" aria-pressed="false">线条鱼缸</button><button type="button" id="reefStyle" aria-pressed="false">写实水族箱</button></div></fieldset>
+<fieldset disabled id="appearance"><legend>显示风格</legend><h2 aria-hidden="true">显示风格</h2><input id="style" type="hidden"><div class="segment" role="group" aria-label="显示风格"><button type="button" id="lineStyle" aria-pressed="false">线条鱼缸</button><button type="button" id="reefStyle" aria-pressed="false">写实水族箱</button><button type="button" id="chibiStyle" aria-pressed="false">Q 版鱼缸</button></div></fieldset>
 <fieldset disabled id="play"><legend>互动模式</legend><div class="play-options"><h2 aria-hidden="true">互动模式</h2>
 <input type="hidden" id="fishing"><div class="segment" role="group" aria-label="互动模式"><button type="button" id="watchMode" aria-pressed="true">观赏</button><button type="button" id="fishMode" aria-pressed="false">钓鱼</button></div>
 <label id="difficultyRow" hidden>难度<select id="difficulty"><option value="3">简单 · 1.5 秒</option><option value="2">中等 · 1 秒</option><option value="1">困难 · 0.56 秒</option></select></label></div>
 <p class="muted" id="rodHelp">设备向后倾斜超过 35°，持续超过 2.5 秒可切换模式。</p></fieldset>
 <div class="layout"><div class="column">
 <fieldset disabled id="reefGroups" hidden><legend>鱼群配置</legend><div class="section-head"><h2 aria-hidden="true">鱼群配置</h2><small id="fixedSchool"></small></div><div class="slot-grid" role="group" aria-label="选择鱼群" id="slots"></div><div class="group-tools"><p id="pickerLabel"></p><div class="step" role="group" aria-label="鱼群数量"><button type="button" id="reefLess" aria-label="减少鱼群数量">−</button><span id="reefQuantity" aria-live="polite"></span><button type="button" id="reefMore" aria-label="增加鱼群数量">＋</button></div></div><div class="choices" role="group" aria-labelledby="pickerLabel" id="choices"></div></fieldset>
+<fieldset disabled id="chibiSmall" hidden><legend>Q 版小鱼</legend><div class="section-head"><h2 aria-hidden="true">Q 版小鱼</h2><small id="chibiSmallTotal"></small></div><div class="line-grid" id="chibiSmallGrid"></div></fieldset>
+<fieldset disabled id="chibiBig" hidden><legend>Q 版大鱼</legend><div class="section-head"><h2 aria-hidden="true">Q 版大鱼</h2><small id="chibiBigTotal"></small></div><div class="line-grid" id="chibiBigGrid"></div></fieldset>
 <fieldset disabled id="small"><legend>小鱼</legend><div class="section-head"><h2 aria-hidden="true">小鱼</h2><small id="smallTotal"></small></div><div class="line-grid" id="smallGrid"></div></fieldset>
 <fieldset disabled id="big"><legend>大鱼</legend><div class="section-head"><h2 aria-hidden="true">大鱼</h2><small id="bigTotal"></small></div><div class="line-grid" id="bigGrid"></div></fieldset>
 <fieldset disabled id="garden"><legend>水草</legend><div class="section-head"><h2 aria-hidden="true">水草</h2><small id="gardenTotal"></small></div><input type="hidden" id="plant_style"><input type="hidden" id="plants"><div class="line-grid" id="gardenGrid"></div></fieldset>
 </div><div class="column">
+<fieldset disabled id="chibiGarden" hidden><legend>水草</legend><div class="section-head"><h2 aria-hidden="true">水草</h2></div>
+<input type="hidden" id="chibi_plants"><div class="segment" role="group" aria-label="水草数量"><button type="button" id="qPlant2" aria-pressed="true">2 丛</button><button type="button" id="qPlant4" aria-pressed="false">4 丛</button><button type="button" id="qPlant6" aria-pressed="false">6 丛</button></div></fieldset>
 <fieldset disabled id="espresso" hidden><legend>水族箱</legend><div class="section-head"><h2 aria-hidden="true">水族箱</h2><div id="sceneThumb" role="img" aria-label="缸景预览"></div></div><div class="habitat"><div class="row"><label for="reef_bg">缸景</label><select id="reef_bg"><option value="0">启动时随机</option><option value="2">苔石浅滩</option><option value="3">密植草坪</option><option value="4">岩石小径</option><option value="5">林间束光</option><option value="6">沉木草岛</option><option value="7">暗砾孤石</option><option value="8">自定义背景</option></select></div>
 <div class="row"><label for="reef_density">鱼群预设</label><select id="reef_density"><option value="0">自定义</option><option value="1">疏养</option><option value="2">标准</option><option value="3">密养</option></select></div>
 <div class="row"><label for="reef_air">气泡模式</label><select id="reef_air"><option value="0">关闭</option><option value="1">单气柱</option><option value="2">双气柱</option><option value="3">双气柱＋鱼嘴和随机气泡</option></select></div>
@@ -134,13 +143,15 @@ const groups = {
     ["x_tail","宽身叉尾鱼","/  /\\  \nX<((o)>\n\\  \\/  "],
     ["large","经典大鱼","   /^^\\   \n><(::o )> \n   \\__/   "],["jelly","线条水母",0]
   ],
+  chibiSmall: [["chibi1","小丑鱼",0],["chibi2","兰寿金鱼",1],["chibi3","飞鱼",2],["chibi4","海月水母",3]],
+  chibiBig: [["chibi5","鲸鲨",4],["chibi6","三色锦鲤",5],["chibi7","蝠鲼",6],["chibi8","旗鱼",7]],
   garden: [["kelp","枝叶草",1],["pennywort","铜钱草",2],["feather","羽叶草",3]],
   scene: [["bubbles","气泡上限",12],["crabs","线条螃蟹",2]]
 };
 const byId = id => document.getElementById(id);
-const fields = ["style","fishing","difficulty","interval","sound","portion","hunger","plants","plant_style",...EspressoUI.fieldNames];
+const fields = ["style","fishing","difficulty","interval","sound","portion","hunger","plants","plant_style","chibi_plants",...EspressoUI.fieldNames];
 let reefPresets=[],assetDir="",savedConfig={},images={fish_image:0,bg_image:0};
-const stockLimits = {small:10,big:10,garden:6};
+const stockLimits = {small:10,big:10,garden:6,chibiSmall:10,chibiBig:10};
 const lineCards=new Map();
 function chooseField(key,value){
   const input=byId(key);
@@ -150,6 +161,8 @@ function chooseField(key,value){
 }
 byId("lineStyle").addEventListener("click",()=>chooseField("style",1));
 byId("reefStyle").addEventListener("click",()=>chooseField("style",2));
+byId("chibiStyle").addEventListener("click",()=>chooseField("style",3));
+for(const n of [2,4,6])byId("qPlant"+n).addEventListener("click",()=>chooseField("chibi_plants",n));
 byId("watchMode").addEventListener("click",()=>chooseField("fishing",0));
 byId("fishMode").addEventListener("click",()=>chooseField("fishing",1));
 for (const [group, entries] of Object.entries(groups)) {
@@ -164,7 +177,9 @@ for (const [group, entries] of Object.entries(groups)) {
     const input=document.createElement("input"),card=document.createElement("div"),glyph=document.createElement(typeof extra==="number"?"span":"code"),label=document.createElement("strong");
     input.type="hidden";input.id=id;card.className="line-fish";
     card.setAttribute("role","group");card.setAttribute("aria-label",name);
-    if(typeof extra==="number"){
+    if(group.startsWith("chibi")){
+      glyph.className="chibi-portrait";glyph.style.backgroundPositionX=(extra*100/7)+"%";
+    }else if(typeof extra==="number"){
       glyph.className="line-portrait";glyph.style.backgroundPositionX=(extra*100/3)+"%";
     }else glyph.textContent=extra;
     glyph.setAttribute("aria-hidden","true");
@@ -188,12 +203,14 @@ function updateLimits() {
     byId(group+"Total").textContent=total+" / "+cap+(group==="garden"?" 丛":" 条");
     for(const [id] of groups[group]){
       const n=Number(byId(id).value),view=lineCards.get(id);
-      view.count.textContent=String(n);view.minus.disabled=n<=0;view.plus.disabled=total>=cap;
+      view.count.textContent=String(n);view.minus.disabled=n<=0;view.plus.disabled=total>=cap || (group.startsWith("chibi") && n>=4);
       view.card.classList.toggle("active",n>0);
     }
   }
   byId("lineStyle").setAttribute("aria-pressed",String(byId("style").value==="1"));
   byId("reefStyle").setAttribute("aria-pressed",String(byId("style").value==="2"));
+  byId("chibiStyle").setAttribute("aria-pressed",String(byId("style").value==="3"));
+  for(const n of [2,4,6])byId("qPlant"+n).setAttribute("aria-pressed",String(Number(byId("chibi_plants").value)===n));
   const fishing=byId("fishing").value==="1";
   byId("watchMode").setAttribute("aria-pressed",String(!fishing));
   byId("fishMode").setAttribute("aria-pressed",String(fishing));
@@ -224,7 +241,7 @@ function syncForm(s){
 function live(s){
   const audio=s.config.fishing===1?"本次钓获 "+(s.caught||0)+" 条":micLabels[s.mic]||"声控待机";
   byId("live").textContent="缸内 "+s.food+" 粒 · 已吃 "+s.eaten+" 粒 · "+audio+
-    (s.config.style===2 && s.fps ? " · "+s.fps+" FPS" : "");
+    (s.config.style!==1 && s.fps ? " · "+s.fps+" FPS" : "");
   byId("live").title=(feedLabels[s.last_feed]?"上次投喂："+feedLabels[s.last_feed]+" · ":"")+"RMS "+s.rms;
 }
 async function getState(){

@@ -28,6 +28,10 @@ See espresso/LICENSE.txt for the MIT license and src/build_espresso.py to rebuil
 In 0.3.2 the tropical fish atlas was retouched with OpenAI ImageGen using the
 Espresso species sheet as reference. The eight swim and two turn poses are
 resampled from src/espresso-fish-atlas.png for transparent-keyed RGB565 drawing.
+
+Chibi mode uses original pixel-art character turnarounds and transparent plants in
+src/chibi-art. Its species-specific swimming cycles and directional sprites
+are baked for the HoloCubic panel by src/build_chibi.py.
 The six 0.3.3 backgrounds are one-to-one ImageGen edits of upstream photo IDs 2-7
 (IMG_5119, IMG_5121, IMG_5122, IMG_5128, IMG_5230 and IMG_5242). The edited
 plants remain whole. Extra black water is created by framing the landscape.

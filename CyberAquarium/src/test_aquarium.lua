@@ -697,6 +697,65 @@ fish_tank:configure(bare)
 assert(#fish_tank.fish==4 and #fish_tank.bubbles==0)
 fish_tank:configure(converted)
 real:trim(converted)
-assert(#fish_tank.fish==4 and next(real.cache)==nil)
+assert(#fish_tank.fish==4 and real.discard)
+while real.discard do real:release_unused() end
+assert(next(real.cache)==nil)
 for h=1,#assets do assert(freed[h]) end
+-- A saved tank from before the pixel style keeps its settings; all eight new
+-- fish can feed, turn through the shared frontal pose, and leave the cache.
+local old_settings=config({style=2,hunger=3})
+old_settings.chibi_plants=nil
+for i=1,8 do old_settings["chibi"..i]=nil end
+local upgraded=assert(aquarium.saved_config(old_settings))
+assert(upgraded.style==2 and upgraded.hunger==3 and upgraded.chibi8==1 and upgraded.chibi_plants==2)
+local pixel=config({style=3})
+local pt=aquarium.new(pixel,real)
+local before_switch=#assets
+assert(#pt.fish==8 and real:prepare(pixel))
+assert(#assets==before_switch+9,"switch should load one planted strip and eight initial poses")
+real:trim(pixel)
+local function draw_pixel_frame()
+  local draws={}
+  lv_canvas_draw_img=function(_,_,_,source)
+    assert(source and not freed[source.handle])
+    draws[#draws+1]=assets[source.handle]
+  end
+  real:draw(1,pt)
+  assert(draws[1]:match("/qbed"..pt.config.chibi_plants.."%.bmp$"))
+  return draws
+end
+assert(#draw_pixel_frame()==9)
+real:trim(converted)
+assert(real.discard)
+assert(real:prepare(pixel))
+real:trim(pixel)
+assert(#assets==before_switch+9 and not real.discard,"rapid return should reuse live handles")
+while real.pending do
+  local previous=#assets
+  assert(real:prepare_frame(pt))
+  assert(#assets==previous+1)
+end
+local headings={}
+for step=3,-3,-1 do
+  for _,f in ipairs(pt.fish) do f.turn_step=step end
+  local calls=draw_pixel_frame()
+  assert(#calls==9)
+  if step==0 then
+    for i=1,8 do assert(calls[i+1]:match("q"..i.."r15%.bmp$")) end
+  end
+  headings[step]=calls[2]
+end
+assert(headings[-2]~=headings[2] and headings[-1]~=headings[1])
+for _,n in ipairs({4,6,2}) do
+  local c=config({style=3,chibi_plants=n})
+  assert(real:prepare(c))
+  pt:configure(c)
+  real:trim(c)
+  assert(#draw_pixel_frame()==9)
+end
+assert(pt:feed(1,"sound"))
+pt:step(1.033,.033)
+real:trim()
+for h=1,#assets do assert(freed[h]) end
+print("PASS chibi stock migration, keyed assets, swim/turn headings and feeding")
 print("PASS Espresso stock, habitat, cache, settings migration and line-mode return")

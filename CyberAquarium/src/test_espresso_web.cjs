@@ -40,7 +40,7 @@ const keys=vm.runInContext("fields.slice()",ctx);
 let state={revision:1,token:"fixture",asset_dir:"/sd/apps/CyberAquarium/espresso",random_bg:2,
   reef_presets:[[2,1,1,1,1,1],[4,2,2,1,2,1],[4,4,4,3,3,2]],
   config:Object.fromEntries(keys.map(k=>[k,0]))};
-Object.assign(state.config,{style:1,hunger:2,portion:2,reef_bg:5,reef_density:2,interval:60,
+Object.assign(state.config,{style:1,chibi_plants:2,hunger:2,portion:2,reef_bg:5,reef_density:2,interval:60,
   reef_slot1:1,reef_slot2:2,reef_slot3:10,reef_slot4:3,reef_slot5:4,fish_image:0,bg_image:0});
 state.reef_presets[1].forEach((n,i)=>state.config["reef_count"+(i+1)]=n);
 ctx.state=structuredClone(state);vm.runInContext("syncForm(state)",ctx);
@@ -105,6 +105,18 @@ function flush(){
   assert.equal(lastRequest.config.fishing,1);assert.equal(lastRequest.config.difficulty,1);
   assert.equal(nodes.difficultyRow.hidden,false);
   nodes.watchMode.click();await flush();assert.equal(nodes.difficultyRow.hidden,true);
+  nodes.chibiStyle.click();
+  assert.equal(nodes.chibiGarden.hidden,false);
+  assert.equal(nodes.qPlant2.attrs["aria-pressed"],"true");
+  nodes.qPlant6.click();assert.equal(nodes.qPlant6.attrs["aria-pressed"],"true");
+  const clownPlus=nodes.chibiSmallGrid.children[0].children[3].children[2];
+  for(let i=0;i<4;i++)clownPlus.click();
+  assert.equal(clownPlus.disabled,true);
+  assert.equal(nodes.chibiBigGrid.children.length,4);
+  assert.equal(nodes.chibiSmall.hidden,false);assert.equal(nodes.big.hidden,true);
+  assert.equal(nodes.espresso.hidden,true);
+  await flush();assert.equal(lastRequest.config.style,3);assert.equal(lastRequest.config.chibi1,4);
+  assert.equal(lastRequest.config.chibi_plants,6);
   nodes.home.href="/main";
   nodes.home.click({preventDefault(){throw Error("clean form should use native navigation")}});
   hold=true;nodes.reefStyle.click();
