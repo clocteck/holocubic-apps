@@ -667,9 +667,10 @@ file.open=function(path,mode)
     end,
     close=function()f:close();open_packs=open_packs-1 end}
 end
-local function reads() return #assets+pose_reads end
+local bmp_reads=0
+local function reads() return bmp_reads+pose_reads end
 local tiles,next_tile={},0
-LV_IMG_CF_TRUE_COLOR_CHROMA_KEYED,LV_OBJ_FLAG_HIDDEN=7,1
+LV_IMG_CF_TRUE_COLOR_CHROMA_KEYED,LV_IMG_CF_TRUE_COLOR_ALPHA,LV_OBJ_FLAG_HIDDEN=7,5,1
 lv_scr_act=function()return 1 end
 lv_canvas_create=function(_,w,h,fmt)
   assert(fmt==LV_IMG_CF_TRUE_COLOR_CHROMA_KEYED)
@@ -684,16 +685,19 @@ lv_canvas_blit_rgb565=function(id,x,y,w,h,data,opts)
   assert(tile.writing and x==0 and y==0 and w==tile.w and h==tile.h and #data==w*h*2 and opts.full_rewrite)
   tile.data=data
 end
+lv_snapshot_take=function(id,fmt)
+  local tile=assert(tiles[id])
+  assert(fmt==LV_IMG_CF_TRUE_COLOR_ALPHA and not tile.writing)
+  assets[#assets+1]=assert(tile.data)
+  return #assets
+end
 local function drawn_source(source)
-  if source.canvas_id then
-    local tile=assert(tiles[source.canvas_id])
-    assert(not tile.writing)
-    return assert(tile.data)
-  end
+  assert(source and source.handle and not source.canvas_id,"draw poses with stable handles")
   assert(not freed[source.handle])
   return assert(assets[source.handle])
 end
 lv_img_load_bmp565=function(path)
+  bmp_reads=bmp_reads+1
   -- The device's previously imported fish still consists of individual BMPs.
   if path:match("/user1[01][lr]%d%.bmp$") then
     assets[#assets+1]=path
@@ -718,13 +722,11 @@ lv_canvas_draw_img=function(_,x,y,source)
 end
 lv_canvas_draw_line=function()end
 lv_canvas_draw_arc=function()end
-assert(real:stage_fish_frames(fish_tank))
 real:draw(1,fish_tank)
 assert(file_draws==#fish_tank.fish+1)
 for i=1,300 do
   fish_tank:step(10+i/30,1/30)
   assert(real:prepare_frame(fish_tank))
-  assert(real:stage_fish_frames(fish_tank))
   real:draw(1,fish_tank)
   if not real.pending then break end
 end
@@ -746,8 +748,9 @@ fish_tank:configure(converted)
 real:trim(converted)
 assert(#fish_tank.fish==4 and real.discard)
 while real.discard do real:release_unused() end
-assert(next(real.cache)==nil)
-for h=1,#assets do assert(freed[h]) end
+for _,retained in pairs(real.cache) do
+  assert(retained.snapshot and retained.drawn and not freed[retained.handle])
+end
 -- A saved tank from before the pixel style keeps its settings; all eight new
 -- fish can feed, turn through the shared frontal pose, and leave the cache.
 local old_settings=config({style=2,hunger=3})
@@ -766,7 +769,6 @@ local function draw_pixel_frame()
   lv_canvas_draw_img=function(_,_,_,source)
     draws[#draws+1]=drawn_source(source)
   end
-  assert(real:stage_fish_frames(pt))
   real:draw(1,pt)
   assert(draws[1]:match("/qbed"..pt.config.chibi_plants.."%.bmp$"))
   return draws
@@ -788,15 +790,21 @@ for step=3,-3,-1 do
   local calls=draw_pixel_frame()
   assert(#calls==9)
   if step==0 then
-    for i=1,8 do assert(calls[i+1]==real.cache["q"..i.."r15"]) end
+    for i,f in ipairs(pt.fish) do
+      local bytes=f.species.half_width*f.species.half_height*8
+      local pack=assert(io.open("CyberAquarium/package/chibi/q"..i..".pak","rb"))
+      assert(pack:seek("set",8+15*bytes))
+      assert(calls[i+1]==pack:read(bytes),"wrong front pose for "..f.image)
+      pack:close()
+    end
   end
   headings[step]=calls[2]
 end
 assert(headings[-2]~=headings[2] and headings[-1]~=headings[1])
 local hooked=table.remove(pt.fish,1)
-local caught_canvas=hooked.frame.canvas_id
+local caught_frame=real:sprite_source(hooked)
 pt.angling={phase="lift",fish=hooked,air_x=120,air_y=30,scale=.6}
-assert(#draw_pixel_frame()==9 and hooked.frame.canvas_id==caught_canvas)
+assert(#draw_pixel_frame()==9 and real:sprite_source(hooked)==caught_frame)
 pt.angling=nil
 table.insert(pt.fish,1,hooked)
 for _,n in ipairs({4,6,2}) do
@@ -812,12 +820,11 @@ for _,id in ipairs({10,11}) do
   local c=config({style=2,reef_density=0,reef_slot2=14,reef_count3=1,fish_image=id})
   assert(real:prepare(c))
   pt:configure(c);real:trim(c)
-  assert(real:stage_fish_frames(pt))
   local saw_import=false
   for _,f in ipairs(pt.fish) do
     if f.breed==14 then
       assert(f.poses==(id==10 and 3 or 10))
-      assert(assets[f.frame.handle]:match("/user"..id.."[lr]%d%.bmp$"))
+      assert(assets[real:sprite_source(f).handle]:match("/user"..id.."[lr]%d%.bmp$"))
       saw_import=true
     end
   end

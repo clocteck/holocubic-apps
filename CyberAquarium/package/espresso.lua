@@ -35,7 +35,7 @@ local pools={{1,6,8,9,10,11,12,13,5},{2,6,8,9,10,11,13},{2,6,8,9,10,11,13},{3,7}
 local function pick(t) return t[math.random(#t)] end
 
 function Reef.new(dir)
-  local self=setmetatable({dir=dir,cache={},choices={},tiles={},draw_epoch=0,random_bg=math.random(2,7)},Reef)
+  local self=setmetatable({dir=dir,cache={},choices={},tiles={},random_bg=math.random(2,7)},Reef)
   for i,pool in ipairs(pools) do self.choices[i]=pick(pool) end
   return self
 end
@@ -80,7 +80,7 @@ function Reef:required(c,first_only)
       local id=self:species(c,group)
       if members(c,group)>0 and kinds[id] then
         local key=prefix(c,id)
-        if c.style==3 and first_only then
+        if first_only and id~=14 then
           files[first_pose(key,group)]=true
         else
           for _,side in ipairs({"l","r"}) do
@@ -136,7 +136,9 @@ function Reef:load_bitmap(key)
     local path=self.dir..folder..prefix..id..".pak"
     local data=self:read_pose(path,kind,poses,count,index)
     if not data then return false,"无法读取鱼的动作帧 "..key end
-    self.cache[key]=data
+    local frame=self:make_pose(kind,data)
+    if not frame then return false,"无法准备鱼的画面 "..key end
+    self.cache[key]=frame
     return true
   end
   local ok,h=pcall(lv_img_load_bmp565,self.dir..folder..key..".bmp")
@@ -149,7 +151,7 @@ local function release_source(source)
   if type(source)=="table" then lv_img_free_handle(source.handle) end
 end
 
--- The Q tank needs just the planted strip and one visible pose of each stocked kind.
+-- Show a complete first frame before warming additional built-in poses.
 function Reef:prepare(c)
   local added={}
   local missing={}
@@ -176,7 +178,10 @@ function Reef:trim(c)
   local discard={}
   for key,source in pairs(self.cache) do
     if keep[key] then keep[key]=nil
-    elseif c then discard[key]=true
+    elseif c then
+      -- Firmware 1.213 does not invalidate the LVGL decoder cache when
+      -- freeing a snapshot handle. Keep drawn pose descriptors alive until exit.
+      if not source.drawn then discard[key]=true end
     else release_source(source); self.cache[key]=nil end
   end
   self.pending=next(keep) and keep or nil
@@ -314,66 +319,42 @@ end
 
 function Reef:sprite_source(f)
   local key=sprite_key(f)
-  if self.cache[key] then
-    f.display_key=key
-    return self.cache[key]
-  end
-  return self.cache[f.display_key] or self.cache[first_pose(f.image,f.group)]
+  if self.cache[key] then f.display_key=key
+  elseif not self.cache[f.display_key] then f.display_key=first_pose(f.image,f.group) end
+  local source=self.cache[f.display_key]
+  if source.snapshot then source.drawn=true end
+  return source
 end
 
-function Reef:trim_tiles(epoch)
-  for fish,tile in pairs(self.tiles) do
-    if tile.epoch~=epoch then
-      lv_obj_del(tile.canvas_id)
-      self.tiles[fish],fish.frame=nil,nil
-    end
+function Reef:trim_tiles()
+  for size,id in pairs(self.tiles) do
+    lv_obj_del(id)
+    self.tiles[size]=nil
   end
 end
 
 local rewrite={full_rewrite=true}
-function Reef:stage_fish(f)
-  local source=self:sprite_source(f)
-  if type(source)=="table" then -- imported fish use the original BMP handle
-    f.frame=source
-    return true
-  end
-  if not source then return nil end
-  local tile=self.tiles[f]
-  local w,h=f.species.half_width*2,f.species.half_height*2
-  if not tile then
-    local id=lv_canvas_create(lv_scr_act(),w,h,LV_IMG_CF_TRUE_COLOR_CHROMA_KEYED)
+function Reef:make_pose(kind,pixels)
+  local w,h=kind.half_width*2,kind.half_height*2
+  local size=w*256+h
+  local id=self.tiles[size]
+  if not id then
+    id=lv_canvas_create(lv_scr_act(),w,h,LV_IMG_CF_TRUE_COLOR_CHROMA_KEYED)
     if not id or id<=0 then return nil end
     lv_obj_add_flag(id,LV_OBJ_FLAG_HIDDEN)
-    tile={canvas_id=id}
-    self.tiles[f]=tile
+    self.tiles[size]=id
   end
-  tile.epoch=self.draw_epoch
-  if tile.pixels~=source then
-    lv_canvas_frame_begin(tile.canvas_id)
-    lv_canvas_blit_rgb565(tile.canvas_id,0,0,w,h,source,rewrite)
-    lv_canvas_frame_end(tile.canvas_id)
-    tile.pixels=source
-  end
-  f.frame=tile
-  return true
+  lv_canvas_frame_begin(id)
+  lv_canvas_blit_rgb565(id,0,0,w,h,pixels,rewrite)
+  lv_canvas_frame_end(id)
+  -- Canvas-to-canvas draws use a temporary image descriptor in firmware 1.213.
+  -- LVGL caches that address across fish. Give each pose a stable descriptor.
+  local handle=lv_snapshot_take(id,LV_IMG_CF_TRUE_COLOR_ALPHA)
+  if not handle or handle<=0 then return nil end
+  return {handle=handle,snapshot=true}
 end
 
--- Commit the small keyed canvases before opening the main canvas frame.
--- Fish of the same species can show different poses, including the lifted catch.
-function Reef:stage_fish_frames(tank)
-  self.draw_epoch=self.draw_epoch+1
-  for _,f in ipairs(tank.fish) do
-    if not self:stage_fish(f) then return false,"无法准备鱼的画面" end
-  end
-  local rod=tank.angling
-  if rod and rod.phase=="lift" then
-    if not self:stage_fish(rod.fish) then return false,"无法准备钓获画面" end
-  end
-  self:trim_tiles(self.draw_epoch)
-  return true
-end
-
-function Reef:warm_chibi(tank)
+function Reef:warm_pose(tank)
   local key
   local rod=tank.angling
   if rod and rod.phase=="lift" then key=sprite_key(rod.fish) end
@@ -389,56 +370,16 @@ function Reef:warm_chibi(tank)
   local ok,why=self:load_bitmap(key)
   if not ok then return false,why end
   self.pending[key]=nil
-  if not next(self.pending) then self.pending=nil;self:close_pack() end
+  if not next(self.pending) then self.pending=nil;self:close_pack();self:trim_tiles() end
   return true
 end
 
--- Load the exact poses needed for this frame. Warm one additional pose on
--- frames that required no reads, until the entire selected stock is cached.
 function Reef:prepare_frame(tank,first)
-  if tank.config.style==3 then
-    if first then
-      local ok,why=self:prepare(tank.config)
-      if not ok then return false,why end
-      self:trim(tank.config)
-    elseif self.pending then return self:warm_chibi(tank) end
-    return true
-  end
   if first then
-    self.pending=self:required(tank.config)
-    local bg=self:background(tank.config)
-    if bg then
-      local ok,why=self:load_bitmap(bg)
-      if not ok then return false,why end
-      self.pending[bg]=nil
-    end
-  end
-  if not self.pending then return true end
-  local loaded=first
-  if tank.angling and tank.angling.phase=="lift" then
-    local key=sprite_key(tank.angling.fish)
-    if self.pending[key] then
-      local ok,why=self:load_bitmap(key)
-      if not ok then return false,why end
-      self.pending[key],loaded=nil,true
-    end
-  end
-  for _,f in ipairs(tank.fish) do
-    local key=sprite_key(f)
-    if self.pending[key] then
-      local ok,why=self:load_bitmap(key)
-      if not ok then return false,why end
-      self.pending[key]=nil
-      loaded=true
-    end
-  end
-  local key=next(self.pending)
-  if not key then self.pending=nil;self:close_pack()
-  elseif not loaded then
-    local ok,why=self:load_bitmap(key)
+    local ok,why=self:prepare(tank.config)
     if not ok then return false,why end
-    self.pending[key]=nil
-  end
+    self:trim(tank.config)
+  elseif self.pending then return self:warm_pose(tank) end
   return true
 end
 
@@ -469,13 +410,13 @@ function Reef:draw(canvas,tank)
     local x,y=f.x,f.y
     if c.fishing==1 and tank.angling then x,y=tank.angling:position(f,now) end
     lv_canvas_draw_img(canvas,floor(x-f.species.half_width+0.5),
-      floor(y-f.species.half_height+0.5),f.frame)
+      floor(y-f.species.half_height+0.5),self:sprite_source(f))
   end
   local rod=tank.angling
   if rod and rod.phase=="lift" then
     local f=rod.fish
     local w,h=math.floor(f.species.half_width),math.floor(f.species.half_height)
-    lv_canvas_draw_img(canvas,floor(rod.air_x-w+.5),floor(rod.air_y-h+.5),f.frame,
+    lv_canvas_draw_img(canvas,floor(rod.air_x-w+.5),floor(rod.air_y-h+.5),self:sprite_source(f),
       {zoom=floor(rod.scale*256+.5),pivot={x=w,y=h},antialias=true})
   end
   for _,p in ipairs(tank.food) do

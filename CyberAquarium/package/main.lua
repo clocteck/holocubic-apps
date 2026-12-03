@@ -178,17 +178,15 @@ end
 local function render(first)
   local now = tank.time
   if reef and reef.discard then reef:release_unused() end
-  if tank.config.style~=1 then
-    local ready,why=true
-    if first or reef.pending then ready,why=reef:prepare_frame(tank,first) end
-    if ready then ready,why=reef:stage_fish_frames(tank) end
+  if tank.config.style~=1 and (first or reef.pending) then
+    local ready,why=reef:prepare_frame(tank,first)
     if not ready then
       local fallback={}
       for k,v in pairs(web.config) do fallback[k]=v end
       fallback.style=1
       web.config,web.notice=fallback,why
       tank:configure(fallback)
-      reef:trim()
+      reef:trim(fallback)
     end
   end
   prepare_line_art(now)
