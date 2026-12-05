@@ -10,7 +10,7 @@ local Storage = load_module("storage")
 local Catalog = load_module("catalog")
 local Backend = load_module("backend")
 local app_obj = {
-  VERSION = "3.0.0",
+  VERSION = "3.0.1",
   APP_ID = "btc",
   APP_DIR = APP_DIR,
   route_base = (app and app.route_base and app.route_base()) or "/btc",
@@ -32,7 +32,10 @@ local Ui = load_module("ui")
 local Web = load_module("web")
 app_obj.i18n = I18n
 app_obj.ui = Ui.new(app_obj.backend, I18n)
-app_obj.web = Web.new(app_obj.backend, { route_base = app_obj.route_base, language = I18n.language, app_dir = APP_DIR, catalog = app_obj.catalog })
+app_obj.web = Web.new(app_obj.backend, {
+  route_base = app_obj.route_base, language = I18n.language, i18n = I18n,
+  app_dir = APP_DIR, catalog = app_obj.catalog,
+})
 
 local GROUPS = { "fx", "crypto", "nasdaq", "metal", "ashare", "taiwan", "hongkong" }
 local DISPLAY_CURRENCIES = { "USD", "CNY", "TWD", "HKD" }

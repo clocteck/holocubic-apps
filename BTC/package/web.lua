@@ -10,6 +10,10 @@ local function response(body,mime,status)
  return {status=status or "200 OK",type=mime or "application/json; charset=utf-8",headers={["cache-control"]="no-store",["connection"]="close",["x-content-type-options"]="nosniff"},body=body}
 end
 local function json(value,status) return response(JSON.encode(value),nil,status) end
+local html_entities={["&"]="&amp;",["<"]="&lt;",[">"]="&gt;",['"']="&quot;",["'"]="&#39;"}
+local function html_text(value)
+ return (tostring(value):gsub("[&<>\"']",html_entities))
+end
 local function params(req)
  if not req.getbody then return query(req) end
  local pieces={};local size=0
@@ -34,7 +38,10 @@ function Web.new(backend,opts)
   local function index()
    local html=file.getcontents(self.dir.."/index.html")
    if not html then return response("Web page missing","text/plain","500 Internal Server Error") end
-   return response(html:gsub("__BASE__",self.base):gsub("__LANG__",self.language),"text/html; charset=utf-8")
+   local asset=backend:current_asset()
+   local name=opts.i18n and opts.i18n:asset_name(asset) or asset and (asset.text or asset.symbol) or "—"
+   html=html:gsub("__BASE__",self.base):gsub("__LANG__",self.language):gsub("__ASSET_NAME__",function()return html_text(name)end)
+   return response(html,"text/html; charset=utf-8")
   end
   self:register(httpd.GET,"",index);self:register(httpd.GET,"/",index)
   for _,item in ipairs({{"/ui.js","ui.js","application/javascript; charset=utf-8"},{"/ui.css","ui.css","text/css; charset=utf-8"},{"/labels.js","labels.js","application/javascript; charset=utf-8"}}) do

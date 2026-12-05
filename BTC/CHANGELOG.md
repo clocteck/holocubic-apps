@@ -1,5 +1,13 @@
 # 更新记录 / Changelog
 
+## 3.0.1
+
+| 更新 | Change |
+| --- | --- |
+| 网页和设备端的股票 K 线、折线与均线按有效数据点等距绘制。 | Spaces stock candles, line charts, and moving averages evenly on the web and on the device. |
+| 股票历史请求失败时尝试备用来源。沪深分钟 K 线可用新浪，港股可用腾讯分时聚合；刷新失败时保留同一标的和周期的已有历史。 | Falls back to alternate stock-history sources, including Sina intraday candles for mainland shares and aggregated Tencent minute samples for Hong Kong. Keeps existing history for the same instrument and interval when a refresh fails. |
+| 网页首屏显示当前标的名称，设备界面按需为中文股票名称加载字库。 | Shows the active instrument name on the initial web page and loads a Chinese font for on-device stock names when needed. |
+
 ## 3.0.0
 
 | 更新 | Change |

@@ -6,7 +6,7 @@
 <main class="workspace">
   <section class="market-panel" aria-label="当前行情">
     <div class="eyebrow"><span class="live-dot"></span><span data-t="on_device">设备正在显示</span><span id="currentMarket" class="market-tag">—</span></div>
-    <div class="quote-head"><div><h1 id="assetName">—</h1><div id="assetMeta" class="muted">—</div></div><button id="refresh" class="icon-button" title="刷新行情" aria-label="刷新行情">↻</button></div>
+    <div class="quote-head"><div><h1 id="assetName">__ASSET_NAME__</h1><div id="assetMeta" class="muted">—</div></div><button id="refresh" class="icon-button" title="刷新行情" aria-label="刷新行情">↻</button></div>
     <div class="price-row"><span id="price">—</span><span id="currencyTag" class="currency-tag"></span></div>
     <div class="change-row"><strong id="change">—</strong><span id="quoteTime" class="muted">—</span></div>
     <div id="quoteWarning" class="notice" role="status" hidden></div>
@@ -28,7 +28,7 @@
     <details id="directoryDetails" class="utility-panel"><summary><span><b data-t="directories">股票与货币目录</b><small id="directorySummary">按需下载，保存在 SD 卡</small></span><span class="chevron">＋</span></summary><div class="utility-content"><p class="muted" data-t="directory_hint">首次使用时下载目录。之后搜索使用本地目录，需要时再更新。</p><div id="directoryRows" class="directory-rows"></div><div id="downloadProgress" class="download-progress" hidden><div><span id="downloadLabel"></span><button id="cancelDownload" class="text-button" data-t="cancel">取消</button></div><progress id="progress" max="100" value="0"></progress></div><div class="form-actions"><button id="updateAll" class="primary" data-t="update_all">更新股票／货币目录</button></div><p class="muted" data-t="directory_note">股票目录由 Eastmoney 提供，可能包含基金及历史标的；货币目录由 Frankfurter 提供。更新失败时保留上次完整目录。</p></div></details>
   </section>
 </main>
-<footer class="footer"><span>HoloCubic <span class="footer-sep">/</span> Ticker <span id="version">3.0.0</span></span><span>Binance · Eastmoney · TWSE · Frankfurter</span><a href="https://github.com/clocteck/holocubic-apps/tree/main/BTC" target="_blank" rel="noopener">clocteck ↗</a></footer>
+<footer class="footer"><span>HoloCubic <span class="footer-sep">/</span> Ticker <span id="version">3.0.1</span></span><span>Binance · Eastmoney · TWSE · Frankfurter</span><a href="https://github.com/clocteck/holocubic-apps/tree/main/BTC" target="_blank" rel="noopener">clocteck ↗</a></footer>
 <div id="toast" role="status" class="toast" hidden></div>
 <script src="__BASE__/labels.js?v=2.2.0"></script><script src="__BASE__/ui.js?v=2.2.0"></script>
 </body></html>

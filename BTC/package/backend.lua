@@ -821,7 +821,7 @@ local function parse_yahoo(doc, asset)
       local high_p = tonumber(highs[i]) or math.max(open_p, close_p)
       local low_p = tonumber(lows[i]) or math.min(open_p, close_p)
       candles[#candles + 1] = {
-        time = (tonumber(ts[i]) or 0) * 1000,
+        time = tonumber(ts[i]) or 0,
         open = open_p,
         high = high_p,
         low = low_p,
@@ -1041,6 +1041,14 @@ local function parse_eastmoney_quote(doc)
   }, nil
 end
 
+local function build_yahoo_url(symbol, interval, host)
+  return "https://" .. host .. ".finance.yahoo.com/v8/finance/chart/"
+    .. url_encode(symbol)
+    .. "?range=" .. interval.range_yahoo
+    .. "&interval=" .. interval.api_yahoo
+    .. "&includePrePost=false"
+end
+
 -- 按来源构建公开接口 URL。
 local function build_url(asset, interval)
   if asset.source == "binance" then
@@ -1049,11 +1057,7 @@ local function build_url(asset, interval)
       .. "&interval=" .. interval.api_binance
       .. "&limit=" .. tostring(DEFAULT_LIMIT)
   elseif asset.source == "yahoo" then
-    return "https://query2.finance.yahoo.com/v8/finance/chart/"
-      .. url_encode(asset.symbol)
-      .. "?range=" .. interval.range_yahoo
-      .. "&interval=" .. interval.api_yahoo
-      .. "&includePrePost=false"
+    return build_yahoo_url(asset.symbol, interval, "query2")
   elseif asset.source == "eastmoney" then
     return "https://push2his.eastmoney.com/api/qt/stock/kline/get?secid="
       .. url_encode(asset.secid or asset.symbol)
@@ -1074,6 +1078,120 @@ local function build_url(asset, interval)
       .. "&quotes=" .. url_encode(quote)
   end
   return nil, "source unsupported"
+end
+
+local function parse_sina_stock_minutes(body, asset)
+  local json = type(body) == "string" and body:match("var%s+t%s*=%s*%((%[.-%])%)%s*;?%s*$")
+  if not json then return nil, "unexpected JSONP" end
+  local rows, err = decode_json(json)
+  if type(rows) ~= "table" then return nil, err end
+  local candles = {}
+  for _, row in ipairs(rows) do
+    if type(row) == "table" then
+      local time = type(row.day) == "string" and row.day:sub(1, 16)
+      local open, close, high, low = tonumber(row.open), tonumber(row.close), tonumber(row.high), tonumber(row.low)
+      if time and open and close and high and low then
+        candles[#candles + 1] = {time = time, open = open, close = close, high = high, low = low}
+      end
+    end
+  end
+  return summarize(candles, {currency = asset.quote})
+end
+
+local function parse_tencent_hk_samples(doc, asset, symbol, period)
+  local series = type(doc) == "table" and type(doc.data) == "table" and doc.data[symbol]
+  local days = type(series) == "table" and series.data
+  if type(days) ~= "table" then return nil, "minute samples missing" end
+  local candles = {}
+  for _, day in ipairs(days) do
+    local year, month, date = tostring(day.date):match("^(%d%d%d%d)(%d%d)(%d%d)$")
+    if year and type(day.data) == "table" then
+      local prefix = year .. "-" .. month .. "-" .. date
+      local candle, last_volume = nil, 0
+      for _, sample in ipairs(day.data) do
+        local hh, mm, price, volume = tostring(sample):match("^(%d%d)(%d%d)%s+(%S+)%s+(%S+)")
+        local minute = hh and (tonumber(hh) * 60 + tonumber(mm))
+        price, volume = tonumber(price), tonumber(volume)
+        if minute and price and price > 0 and volume and volume > last_volume then
+          last_volume = volume
+          -- The 13:00 row repeats the morning price until an afternoon trade.
+          -- End each morning/afternoon bar within its own trading session.
+          local start, finish
+          if minute >= 570 and minute <= 720 then start, finish = 570, 720
+          elseif minute >= 780 and minute <= 960 then start, finish = 780, 960 end
+          if start then
+            local offset = math.max(1, minute - start)
+            local ending = math.min(finish, start + ((offset + period - 1) // period) * period)
+            local time = string.format("%s %02d:%02d", prefix, ending // 60, ending % 60)
+            if not candle or candle.time ~= time then
+              candle = {time = time, open = price, close = price, high = price, low = price}
+              candles[#candles + 1] = candle
+            else
+              candle.close = price
+              candle.high = math.max(candle.high, price)
+              candle.low = math.min(candle.low, price)
+            end
+          end
+        end
+      end
+    end
+  end
+  table.sort(candles, function(a, b) return a.time < b.time end)
+  while #candles > DEFAULT_LIMIT do table.remove(candles, 1) end
+  return summarize(candles, {currency = asset.quote})
+end
+
+-- 股票历史备用源。实时价仍由原行情接口提供。
+local function stock_history_sources(asset, interval)
+  if asset.source ~= "eastmoney" then return end
+  local market, symbol = tostring(asset.secid):match("^(%d+)%.(%d+)$")
+  if not symbol then return end
+  local tencent_symbol
+  if asset.group == "hongkong" and market == "116" then
+    tencent_symbol = "hk" .. symbol
+  elseif asset.group == "ashare" then
+    local exchange = market == "1" and "sh" or (market == "0" and symbol:match("^[03]") and "sz")
+    if not exchange then return end
+    tencent_symbol = exchange .. symbol
+  else
+    return
+  end
+  if interval.label == "1day" or interval.label == "7day" then
+    local period = interval.label == "1day" and "day" or "week"
+    local url = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param="
+      .. tencent_symbol .. "," .. period .. ",,," .. DEFAULT_LIMIT .. ",qfq"
+    local function parse(doc)
+      local series = type(doc) == "table" and type(doc.data) == "table" and doc.data[tencent_symbol]
+      local rows = type(series) == "table" and (series["qfq" .. period] or series[period])
+      local candles = {}
+      if type(rows) == "table" then
+        for _, row in ipairs(rows) do
+          if type(row) == "table" then
+            local open, close, high, low = tonumber(row[2]), tonumber(row[3]), tonumber(row[4]), tonumber(row[5])
+            if type(row[1]) == "string" and open and close and high and low then
+              candles[#candles + 1] = {time = row[1], open = open, close = close, high = high, low = low}
+            end
+          end
+        end
+      end
+      return summarize(candles, {currency = asset.quote})
+    end
+    return {{job = "tencent", url = url, parse = parse, label = "Tencent K-line"}}
+  end
+  local period = interval.label == "5m" and 5 or 60
+  if asset.group == "ashare" then
+    local url = "https://quotes.sina.cn/cn/api/jsonp_v2.php/var%20t=/CN_MarketDataService.getKLineData?symbol="
+      .. tencent_symbol .. "&scale=" .. period .. "&ma=no&datalen=" .. DEFAULT_LIMIT
+    return {{job = "sina_stock", url = url, parse = parse_sina_stock_minutes, label = "Sina K-line"}}
+  end
+  local yahoo_symbol = string.format("%04d.HK", tonumber(symbol))
+  return {
+    {job = "yahoo", url = build_yahoo_url(yahoo_symbol, interval, "query1"), parse = parse_yahoo,
+      label = "Yahoo K-line", timeout = 3500},
+    {job = "tencent", url = "https://web.ifzq.gtimg.cn/appstock/app/day/query?code=" .. tencent_symbol,
+      label = "Tencent minute samples",
+      parse = function(doc) return parse_tencent_hk_samples(doc, asset, tencent_symbol, period) end},
+  }
 end
 
 -- 按来源选择解析器。
@@ -1438,6 +1556,7 @@ function Backend.new(opts)
     s.change = nil
     s.change_pct = nil
     s.live_source = ""
+    s.history_source = nil
     s.chart_dirty = true
   end
 
@@ -1478,6 +1597,7 @@ function Backend.new(opts)
     end
     s.currency = parsed.currency or asset.quote or ""
     s.live_source = parsed.live_source or asset.source or ""
+    s.history_source = parsed.history_source
     s.last_update_ms = now_ms()
     s.last_update_text = clock_text()
     s.next_fetch_at = now_ms() + MAIN_REFRESH_MS
@@ -1485,7 +1605,7 @@ function Backend.new(opts)
   end
 
   -- 将实时价写入最新一根 K 线，同时保留该周期原有开高低。
-  function self:merge_live_quote(asset, historical, quote)
+  function self:merge_live_quote(asset, historical, quote, preserve_history)
     local candles = {}
     for i = 1, #(historical.candles or {}) do
       local c = historical.candles[i]
@@ -1500,11 +1620,11 @@ function Backend.new(opts)
 
     local current = tonumber(quote.current_price)
     local last = candles[#candles]
-    if last and current then
+    if last and current and not preserve_history then
       last.close = current
       last.high = math.max(tonumber(last.high) or current, current)
       last.low = math.min(tonumber(last.low) or current, current)
-    elseif current then
+    elseif not last and current then
       candles[1] = {
         time = clock_text(),
         open = tonumber(quote.open) or current,
@@ -1520,6 +1640,7 @@ function Backend.new(opts)
       current_price = current,
       name = historical.name,
       live_source = quote.live_source,
+      history_source = historical.history_source,
     })
   end
 
@@ -1675,7 +1796,7 @@ function Backend.new(opts)
   end
 
   -- 发起一次 JSON GET，请求结束后调用 callback。
-  function self:request_json(job, url, callback)
+  function self:request_json(job, url, callback, timeout)
     local s = self.state
     if s.http_busy then
       return false
@@ -1692,7 +1813,7 @@ function Backend.new(opts)
     s.http_req_id = req_id
     s.transport_id = req_id
     s.http_timed_out = false
-    s.http_timeout_ms = job == "fx_pair" and FX_HTTP_TIMEOUT_MS or HTTP_TIMEOUT_MS
+    s.http_timeout_ms = timeout or (job == "fx_pair" and FX_HTTP_TIMEOUT_MS or HTTP_TIMEOUT_MS)
     s.http_started_ms = now_ms()
     if job == "fx" then
       s.fx_loading = true
@@ -1721,7 +1842,11 @@ function Backend.new(opts)
       if s.http_req_id ~= req_id then return end
 
       if code ~= 200 then
-        callback(false, nil, "http " .. tostring(code), code)
+        local reason = "http " .. tostring(code)
+        if type(code) == "number" and code < 0 and type(body) == "string" and body ~= "" then
+          reason = reason .. " " .. short_text(body, 50)
+        end
+        callback(false, nil, reason, code)
         return
       end
       if type(body) ~= "string" or body == "" then
@@ -1735,7 +1860,7 @@ function Backend.new(opts)
         return
       end
 
-      if job == "eastmoney" then
+      if job == "eastmoney" or job == "sina_stock" then
         callback(true, plain, nil, code)
         return
       end
@@ -1774,22 +1899,10 @@ function Backend.new(opts)
     local req_asset_id = asset.id
     local req_interval = interval.label
     local request_job = asset.source == "fx" and "fx_pair" or asset.source
-    return self:request_json(request_job, url, function(ok, doc, err, code)
-      if req_asset_id ~= self.settings.asset_id or req_interval ~= self.settings.interval then
-        return
-      end
-      local parsed = nil
-      local history_error = nil
-      if ok then
-        local perr = nil
-        parsed, perr = parse_by_source(asset, doc)
-        if not parsed then
-          history_error = "parse " .. tostring(perr)
-        end
-      else
-        history_error = tostring(err or ("http " .. tostring(code)))
-      end
-
+    local function is_current()
+      return req_asset_id == self.settings.asset_id and req_interval == self.settings.interval
+    end
+    local function finish_history(parsed, history_error, code)
       if asset.source == "fx" then
         if parsed then
           self:apply_parsed(asset, parsed)
@@ -1824,10 +1937,11 @@ function Backend.new(opts)
           return
         end
 
+        local s = self.state
         local historical = parsed or {
-          candles = {},
-          closes = {},
-          currency = asset.quote or "",
+          candles = #s.candles > 1 and s.candles or {},
+          currency = s.currency ~= "" and s.currency or asset.quote,
+          history_source = s.history_source,
         }
 
         local quote_started = self:request_json(quote_job, quote_url, function(quote_ok, quote_doc, quote_err)
@@ -1859,7 +1973,8 @@ function Backend.new(opts)
             end
             return
           end
-          local merged, merge_err = self:merge_live_quote(asset, historical, quote)
+          local merged, merge_err = self:merge_live_quote(asset, historical, quote,
+            history_error ~= nil or historical.history_source ~= nil)
           if not merged then
             self:fail("live merge " .. tostring(merge_err), -1)
             return
@@ -1946,6 +2061,35 @@ function Backend.new(opts)
           self:fail("live quote busy", -1)
         end
       end
+    end
+
+    return self:request_json(request_job, url, function(ok, doc, err, code)
+      if not is_current() then return end
+      local parsed, perr
+      if ok then
+        parsed, perr = parse_by_source(asset, doc)
+        if parsed then return finish_history(parsed, nil, code) end
+      end
+      local history_error = ok and ("parse " .. tostring(perr)) or tostring(err or ("http " .. tostring(code)))
+      local sources = stock_history_sources(asset, interval) or {}
+      local function try_source(index, error)
+        local source = sources[index]
+        if not source then return finish_history(nil, error, code) end
+        local started = self:request_json(source.job, source.url, function(fallback_ok, fallback_doc, fallback_err)
+          if not is_current() then return end
+          local fallback, parse_err
+          if fallback_ok then fallback, parse_err = source.parse(fallback_doc, asset) end
+          if fallback and #fallback.candles > 1 then
+            fallback.history_source = source.label
+            finish_history(fallback, nil, code)
+          else
+            local detail = fallback_err or parse_err or "insufficient candles"
+            try_source(index + 1, error .. "; " .. source.label .. " " .. detail)
+          end
+        end, source.timeout)
+        if not started then try_source(index + 1, error .. "; " .. source.label .. " busy") end
+      end
+      try_source(1, history_error)
     end)
   end
 
@@ -2307,6 +2451,9 @@ function Backend.new(opts)
       currency_text = currency_text(target_currency),
       source_currency = s.currency or asset.quote or "",
       live_source = s.live_source ~= "" and s.live_source or asset.source,
+      history_source = s.history_source,
+      stock_spacing = asset.group == "ashare" or asset.group == "hongkong"
+        or asset.group == "nasdaq" or asset.group == "taiwan",
       unit_text = unit_text(asset),
       min_price = display_min,
       max_price = display_max,

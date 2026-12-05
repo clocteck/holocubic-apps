@@ -5,6 +5,7 @@ local FONT_10 = rawget(_G, "LV_FONT_MONTSERRAT_10") or 10
 local FONT_12 = rawget(_G, "LV_FONT_MONTSERRAT_12") or 12
 local FONT_16 = rawget(_G, "LV_FONT_MONTSERRAT_16") or 16
 local FONT_28 = rawget(_G, "LV_FONT_MONTSERRAT_28") or 28
+local ASSET_NAME_FONT = "/sd/apps/btc/font/noto_sans_sc_medium_12_2bpp_common3000.bin"
 local ALIGN_RIGHT = rawget(_G, "LV_TEXT_ALIGN_RIGHT") or 2
 local ALIGN_CENTER = rawget(_G, "LV_TEXT_ALIGN_CENTER") or 1
 local LONG_CLIP = rawget(_G, "LV_LABEL_LONG_CLIP") or 2
@@ -107,6 +108,28 @@ local function load_ui_font(path)
     end
   end
   return nil, ""
+end
+
+local function set_asset_text(self, id, value, asset)
+  if not id then return end
+  local text = tostring(value or "")
+  local font = self.ui_font or FONT_12
+  local language = self.i18n and self.i18n.language
+  -- The English and German UI fonts do not cover Han characters in stock names.
+  if asset and (not self.ui_font or language == "de") and text:find("[\228-\233][\128-\191][\128-\191]") then
+    if self.asset_name_font == nil then
+      self.asset_name_font = load_ui_font(ASSET_NAME_FONT) or false
+    end
+    if self.asset_name_font then
+      font = self.asset_name_font
+    else
+      text = asset.symbol or text
+    end
+  end
+  if self.asset_label_fonts[id] ~= font and pcall(lv_obj_set_style_text_font, id, font, MAIN_STYLE) then
+    self.asset_label_fonts[id] = font
+  end
+  set_text(id, text)
 end
 
 local last_draw_error = ""
@@ -271,9 +294,12 @@ local function ma_text(period)
   return ""
 end
 
-local function chart_x(points, index, left, width)
+local function chart_x(points, index, left, width, stock_spacing)
   if #points <= 1 then
     return left + math.floor(width / 2)
+  end
+  if stock_spacing then
+    return left + math.floor((index - 0.5) * (width - 1) / #points + 0.5)
   end
   local first = tonumber(points[1] and points[1].time_value)
   local last = tonumber(points[#points] and points[#points].time_value)
@@ -290,7 +316,7 @@ local function chart_x(points, index, left, width)
 end
 
 -- 绘制收盘折线。
-local function draw_line_series(id, points, minp, maxp, left, top, width, height, tone, red_up)
+local function draw_line_series(id, points, minp, maxp, left, top, width, height, tone, red_up, stock_spacing)
   local color = tone_color(tone, red_up)
   if tone ~= "up" and tone ~= "down" then
     color = C.line
@@ -301,7 +327,7 @@ local function draw_line_series(id, points, minp, maxp, left, top, width, height
   for i = 1, #points do
     local close = tonumber(points[i].close)
     if close then
-      local x = chart_x(points, i, left, width)
+      local x = chart_x(points, i, left, width, stock_spacing)
       local y = chart_y(close, minp, maxp, top, height)
       if prev_x then
         ok = draw_line(id, prev_x, prev_y, x, y, color, 255, 2) and ok
@@ -317,7 +343,7 @@ local function draw_line_series(id, points, minp, maxp, left, top, width, height
 end
 
 -- 绘制收盘价均线，Web 选择 MA10/MA20 后设备端同步显示。
-local function draw_ma_series(id, points, period, minp, maxp, left, top, width, height)
+local function draw_ma_series(id, points, period, minp, maxp, left, top, width, height, stock_spacing)
   period = tonumber(period) or 0
   if period < 2 or #points < period then
     return true
@@ -337,7 +363,7 @@ local function draw_ma_series(id, points, period, minp, maxp, left, top, width, 
     end
 
     if count == period then
-      local x = chart_x(points, i, left, width)
+      local x = chart_x(points, i, left, width, stock_spacing)
       local y = chart_y(sum / period, minp, maxp, top, height)
       if prev_x then
         ok = draw_line(id, prev_x, prev_y, x, y, C.line, 255, 1) and ok
@@ -351,7 +377,7 @@ local function draw_ma_series(id, points, period, minp, maxp, left, top, width, 
 end
 
 -- 绘制 K 线，使用整数坐标避免 canvas 绑定吃到小数。
-local function draw_candles(id, points, minp, maxp, left, top, width, height, red_up)
+local function draw_candles(id, points, minp, maxp, left, top, width, height, red_up, stock_spacing)
   local n = #points
   if n < 1 then
     return true
@@ -372,7 +398,7 @@ local function draw_candles(id, points, minp, maxp, left, top, width, height, re
     local low_p = tonumber(c.low) or math.min(open_p or 0, close or 0)
 
     if open_p and high_p and low_p and close then
-      local cx = chart_x(points, i, left, width)
+      local cx = chart_x(points, i, left, width, stock_spacing)
       local y_open = chart_y(open_p, minp, maxp, top, height)
       local y_close = chart_y(close, minp, maxp, top, height)
       local y_high = chart_y(high_p, minp, maxp, top, height)
@@ -447,6 +473,7 @@ function Ui.new(backend, i18n)
     footer_right = nil,
     ui_font = nil,
     ui_font_path = "",
+    asset_label_fonts = {},
     last_chart_key = "",
     menu_overlay = nil,
     menu_title = nil,
@@ -614,7 +641,8 @@ function Ui.new(backend, i18n)
         local active = index == selected
         set_text(view.marker, active and ">" or "")
         set_text(view.label, item.label or "")
-        set_text(view.value, item.value or "")
+        local asset = item.kind == "asset" and self.backend:current_asset() or nil
+        set_asset_text(self, view.value, item.value, asset)
         set_color(view.label, active and C.text or C.sub)
         set_color(view.value, active and C.line or C.text)
         pcall(function() lv_obj_set_style_bg_color(view.root, active and C.menu_selected or C.panel, MAIN_STYLE) end)
@@ -699,12 +727,12 @@ function Ui.new(backend, i18n)
 
     local mode = snap.settings and snap.settings.mode or "line"
     if mode == "candle" then
-      ok = draw_candles(self.chart, points, minp, maxp, left, top, width, height, red_up) and ok
+      ok = draw_candles(self.chart, points, minp, maxp, left, top, width, height, red_up, snap.stock_spacing) and ok
     else
-      ok = draw_line_series(self.chart, points, minp, maxp, left, top, width, height, snap.tone, red_up) and ok
+      ok = draw_line_series(self.chart, points, minp, maxp, left, top, width, height, snap.tone, red_up, snap.stock_spacing) and ok
     end
     local ma_period = snap.settings and tonumber(snap.settings.ma_period) or 0
-    ok = draw_ma_series(self.chart, points, ma_period, minp, maxp, left, top, width, height) and ok
+    ok = draw_ma_series(self.chart, points, ma_period, minp, maxp, left, top, width, height, snap.stock_spacing) and ok
 
     ok = draw_text(self.chart, CANVAS_W - 78, 8, 70, snap.max_price_text, C.sub, ALIGN_RIGHT, 10) and ok
     ok = draw_text(self.chart, CANVAS_W - 78, CANVAS_H - 20, 70, snap.min_price_text, C.sub, ALIGN_RIGHT, 10) and ok
@@ -724,7 +752,7 @@ function Ui.new(backend, i18n)
       or (self.i18n and self.i18n:status(snap.status) or string.upper(tostring(snap.status or "idle")))
     local trend_color = tone_color(snap.tone, red_up_market(snap))
 
-    set_text(self.title, title)
+    set_asset_text(self, self.title, title, active)
     set_text(self.status, status)
     set_color(self.status, trend_color)
 
@@ -775,8 +803,13 @@ function Ui.new(backend, i18n)
     if self.ui_font and lv_font_free then
       pcall(function() lv_font_free(self.ui_font) end)
     end
+    if self.asset_name_font and lv_font_free then
+      pcall(lv_font_free, self.asset_name_font)
+    end
     self.ui_font = nil
     self.ui_font_path = ""
+    self.asset_name_font = nil
+    self.asset_label_fonts = {}
     self.root = nil
   end
 

@@ -42,7 +42,7 @@ function render(s){
  const sig=asArray(s.intervals).map(i=>i.label).join()+fx;
  if($("intervals").dataset.signature!==sig){$("intervals").replaceChildren();for(const i of asArray(s.intervals)){const b=document.createElement("button");b.type="button";b.dataset.interval=i.label;b.textContent=fx?({"7D":"7D","30D":"1M","90D":"3M","1Y":"1Y"}[i.fx_label]||i.fx_label):({"5m":"5m","1h":"1h","1day":"1D","7day":"1W"}[i.label]||i.label);b.onclick=()=>command("/set",{interval:i.label},"");$("intervals").append(b);}$("intervals").dataset.signature=sig;}
  for(const b of $("intervals").children){b.classList.toggle("active",b.dataset.interval===cfg.interval);b.setAttribute("aria-pressed",b.dataset.interval===cfg.interval);}
- text("sourceLabel",s.live_source||a.source);const pts=asArray(s.points);text("rangeLabel",pts.length?(timeLabel(pts[0].time)+" — "+timeLabel(pts[pts.length-1].time)):"—");
+ text("sourceLabel",[s.live_source||a.source,s.history_source].filter(Boolean).join(" / "));const pts=asArray(s.points);text("rangeLabel",pts.length?(timeLabel(pts[0].time)+" — "+timeLabel(pts[pts.length-1].time)):"—");
  const listSig=JSON.stringify(asArray(s.assets).map(x=>[x.id,x.text,x.custom]));
  if(listSig!==listSignature){listSignature=listSig;renderSaved();startSearch();}else markSelection();
  renderCatalog(s.catalog);drawChart();
@@ -114,7 +114,9 @@ function drawChart(){
  const candle=state.settings.mode==="candle"&&!fx,pad={l:3,r:66,t:14,b:25},cw=w-pad.l-pad.r,ch=h-pad.t-pad.b;
  let low=Math.min(...points.map(p=>Number(candle?p.low:p.close))),high=Math.max(...points.map(p=>Number(candle?p.high:p.close)));let span=high-low;if(span<1e-8)span=Math.abs(high)*.01||1;low-=span*.1;high+=span*.1;
  const y=v=>pad.t+ch*(high-v)/(high-low),first=Number(points[0].time_value),last=Number(points.at(-1).time_value);
- const x=i=>pad.l+cw*(points.length===1?.5:(Number.isFinite(first)&&Number.isFinite(last)&&last>first?(points[i].time_value-first)/(last-first):i/(points.length-1)));
+ const hasTimeRange=Number.isFinite(first)&&Number.isFinite(last)&&last>first;
+ const x=i=>pad.l+cw*(state.stock_spacing?(i+.5)/points.length:
+   points.length===1?.5:hasTimeRange?(points[i].time_value-first)/(last-first):i/(points.length-1));
  const format=v=>Number(v).toLocaleString(LANG,{maximumFractionDigits:fx?5:2,minimumFractionDigits:fx?2:2});
  ctx.font="11px system-ui, sans-serif";ctx.textBaseline="middle";
  for(let i=0;i<=4;i++){const v=low+(high-low)*i/4,yy=y(v);ctx.strokeStyle="#e9edf3";ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(pad.l,yy);ctx.lineTo(pad.l+cw,yy);ctx.stroke();ctx.fillStyle="#8993a2";ctx.fillText(format(v),w-pad.r+9,yy);}ctx.setLineDash([]);

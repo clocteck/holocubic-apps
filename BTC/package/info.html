@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ticker 3.0.0 信息</title>
+  <title>Ticker 3.0.1 信息</title>
   <style>
     :root {
       color-scheme: light;
@@ -363,8 +363,8 @@ document.addEventListener("DOMContentLoaded",function(){document.body.style.visi
             <strong>Frankfurter history + Open ER-API</strong>
           </div>
           <div class="source">
-            <span data-i18n="backupMarketLabel">兼容自定义证券来源</span>
-            <strong>Yahoo Finance</strong>
+            <span data-i18n="backupMarketLabel">股票历史备用来源</span>
+            <strong>Yahoo Finance · Tencent · Sina</strong>
           </div>
           <div class="source">
             <span data-i18n="backupFxLabel">离线换算参考值</span>
@@ -376,7 +376,7 @@ document.addEventListener("DOMContentLoaded",function(){document.body.style.visi
       </section>
 
       <section class="panel" aria-labelledby="feature-title">
-        <h2 id="feature-title" data-i18n="featureTitle">3.0.0 更新说明</h2>
+        <h2 id="feature-title" data-i18n="featureTitle">主要功能</h2>
         <ul class="list">
           <li>
             <span class="badge">1</span>
@@ -394,7 +394,7 @@ document.addEventListener("DOMContentLoaded",function(){document.body.style.visi
             <span class="badge">4</span>
             <span><strong data-i18n="featureFourTitle">恢复上次选择</strong><span data-i18n="featureFourText">持久保存当前标的、5m/1h/1d/1w 周期、图表、均线、币种、重力开关及多个自定义标的。</span></span>
           </li>
-          <li><span class="badge">5</span><span><strong data-i18n="featureFiveTitle">图表与请求改进</strong><span data-i18n="featureFiveText">修正 Binance 时间戳精度；支持折线、K 线、MA10/MA20 和 USD/CNY/TWD/HKD。补充底层超时参数、失败退避和请求占用保护。</span></span></li>
+          <li><span class="badge">5</span><span><strong data-i18n="featureFiveTitle">股票图表与名称</strong><span data-i18n="featureFiveText">股票按有效数据点等距绘制，历史请求失败可尝试备用来源。网页首屏显示当前标的，实体屏幕支持中文股票名称。</span></span></li>
           <li><span class="badge">6</span><span><strong data-i18n="featureSixTitle">升级保留数据</strong><span data-i18n="featureSixText">升级时保留 settings.json、settings.json.bak 与 catalog 目录，并刷新 Web 页面。开机自动启动应用由固件设置决定。</span></span></li>
         </ul>
       </section>
@@ -407,7 +407,7 @@ document.addEventListener("DOMContentLoaded",function(){document.body.style.visi
           </div>
           <div class="meta-item">
             <span class="label" data-i18n="versionLabel">版本号</span>
-            <span class="value">3.0.0</span>
+            <span class="value">3.0.1</span>
           </div>
         </div>
       </section>    </div>
@@ -423,7 +423,7 @@ document.addEventListener("DOMContentLoaded",function(){document.body.style.visi
     (function () {
       var messages = {
   "zh": {
-    "title": "Ticker 3.0.0 信息",
+    "title": "Ticker 3.0.1 信息",
     "toggleLabel": "Switch to English",
     "toggleText": "EN",
     "iconAlt": "Ticker 应用图标",
@@ -435,12 +435,12 @@ document.addEventListener("DOMContentLoaded",function(){document.body.style.visi
     "binanceLabel": "币价与 K 线",
     "eastmoneyLabel": "股票目录、股票/指数/金属行情与历史图表",
     "fxLabel": "货币目录与每日参考汇率",
-    "backupMarketLabel": "兼容自定义证券来源",
+    "backupMarketLabel": "股票历史备用来源",
     "backupFxLabel": "离线换算参考值",
     "backupFxValue": "USD/CNY、USD/TWD 与 USD/HKD",
     "sourceNote": "台股实时报价来自 TWSE MIS。Frankfurter 提供货币目录与每日历史汇率；Open ER-API 提供行情币种换算。离线参考值不代表实时汇率。",
     "riskNote": "行情用于显示和观察，不构成投资建议；网络或公开接口异常时数据可能延迟。",
-    "featureTitle": "3.0.0 更新说明",
+    "featureTitle": "主要功能",
     "featureOneTitle": "港股与多市场搜索",
     "featureOneText": "新增港股、五位证券代码及 HKD 显示；按名称或代码搜索，选择结果后显示行情。",
     "featureTwoTitle": "目录按需下载",
@@ -449,8 +449,8 @@ document.addEventListener("DOMContentLoaded",function(){document.body.style.visi
     "featureThreeText": "行情图表、市场搜索、自定义标的和目录管理清晰分区；浏览市场和编辑输入不会自动切换设备。",
     "featureFourTitle": "恢复上次选择",
     "featureFourText": "持久保存当前标的、5m/1h/1d/1w 周期、图表、均线、币种、重力开关及多个自定义标的。",
-    "featureFiveTitle": "图表与请求改进",
-    "featureFiveText": "修正 Binance 时间戳精度；支持折线、K 线、MA10/MA20 和 USD/CNY/TWD/HKD。补充底层超时参数、失败退避和请求占用保护。",
+    "featureFiveTitle": "股票图表与名称",
+    "featureFiveText": "股票按有效数据点等距绘制，历史请求失败可尝试备用来源。网页首屏显示当前标的，实体屏幕支持中文股票名称。",
     "featureSixTitle": "升级保留数据",
     "featureSixText": "升级时保留 settings.json、settings.json.bak 与 catalog 目录，并刷新 Web 页面。开机自动启动应用由固件设置决定。",
     "appInfoTitle": "应用信息",
@@ -461,7 +461,7 @@ document.addEventListener("DOMContentLoaded",function(){document.body.style.visi
     "repoLabel": "项目："
   },
   "en": {
-    "title": "Ticker 3.0.0 Info",
+    "title": "Ticker 3.0.1 Info",
     "toggleLabel": "Switch to Chinese",
     "toggleText": "Chinese",
     "iconAlt": "Ticker app icon",
@@ -473,12 +473,12 @@ document.addEventListener("DOMContentLoaded",function(){document.body.style.visi
     "binanceLabel": "Crypto quotes and candles",
     "eastmoneyLabel": "Stock directories, stock/index/metal quotes and history",
     "fxLabel": "Currency directory and daily reference rates",
-    "backupMarketLabel": "Compatible custom securities source",
+    "backupMarketLabel": "Fallback stock history sources",
     "backupFxLabel": "Offline conversion reference rates",
     "backupFxValue": "USD/CNY, USD/TWD and USD/HKD",
     "sourceNote": "TWSE MIS supplies Taiwan live quotes. Frankfurter supplies currencies and daily FX history; Open ER-API supplies quote-currency conversion. Offline reference rates are not live rates.",
     "riskNote": "Quotes are for display and observation, not financial advice. Data may be delayed when networks or public APIs fail.",
-    "featureTitle": "What is new in 3.0.0",
+    "featureTitle": "Features",
     "featureOneTitle": "Hong Kong and multi-market search",
     "featureOneText": "Adds Hong Kong stocks, five-digit symbols and HKD display. Search by name or symbol, then select a result to show its quote.",
     "featureTwoTitle": "Directories on demand",
@@ -487,8 +487,8 @@ document.addEventListener("DOMContentLoaded",function(){document.body.style.visi
     "featureThreeText": "Dedicated areas for charts, market search, custom instruments and directories. Browsing markets or editing inputs does not switch the device automatically.",
     "featureFourTitle": "Restore your last selection",
     "featureFourText": "Persists the selected instrument, 5m/1h/1d/1w interval, chart mode, moving average, currency, tilt setting and multiple custom instruments.",
-    "featureFiveTitle": "Chart and request improvements",
-    "featureFiveText": "Fixes Binance timestamp precision. Supports line/candlestick charts, MA10/MA20 and USD/CNY/TWD/HKD. Adds native timeout options, retry backoff and request ownership protection.",
+    "featureFiveTitle": "Stock charts and names",
+    "featureFiveText": "Stock chart points use equal spacing. A fallback can supply history when the primary request fails. The web page shows the selected instrument on first load, and the device can display Chinese stock names.",
     "featureSixTitle": "Keep your data when upgrading",
     "featureSixText": "Preserve settings.json, settings.json.bak and the catalog directory, then refresh the Web page. Automatic app launch at boot depends on firmware settings.",
     "appInfoTitle": "App information",

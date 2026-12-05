@@ -1,21 +1,16 @@
-# Ticker 3.0.0 / 行情看板
+# Ticker 3.0.1 / 行情看板
 
 Ticker 是运行在 HoloCubic ESP32 设备上的多市场行情应用，支持币价、A 股、港股、美股、台股、指数、金银铜和货币汇率。使用设备菜单、手柄、重力操作或浏览器控制；当前标的与显示设置保存在 SD 卡，重新进入应用后恢复。
 
 Ticker is a multi-market quote app for HoloCubic ESP32 devices, covering crypto, A-shares, Hong Kong, US and Taiwan stocks, indexes, metals, and FX. Control it through the device menu, a controller, tilt input, or a browser. The selected instrument and display settings are saved on the SD card and restored when the app starts.
 
-## 3.0.0 更新说明 / Release notes
+## 3.0.1 更新说明 / Release notes
 
 | 更新 | Change |
 | --- | --- |
-| 新增港股分类、目录下载与名称/代码搜索，保留五位代码并支持 HKD 显示。 | Adds Hong Kong instruments, directory downloads, name/symbol search, five-digit symbols, and HKD display. |
-| A 股、美股、台股、港股及货币目录按需下载至 SD 卡，不随应用预装。 | Downloads A-share, US, Taiwan, Hong Kong, and currency directories to SD on demand; no directory cache is bundled. |
-| 重设计 Web 控制页，将行情图表、市场搜索、自定义标的及目录管理分开；浏览和搜索不会切换设备，点击结果才切换。 | Redesigns the Web console around charts, market search, custom instruments, and directory management. Browsing/searching does not switch the device until a result is selected. |
-| 支持保存多个自定义标的，并迁移旧配置；持久保存当前标的、5m/1h/1d/1w 周期、图表、均线、币种和重力开关。 | Saves multiple custom instruments and migrates legacy settings. Persists the selected instrument, 5m/1h/1d/1w interval, chart mode, MA, currency, and tilt setting. |
-| 保留用户输入草稿，避免后台状态轮询覆盖正在编辑的内容。 | Preserves input drafts while background status polling continues. |
-| 修正 A 股目录的退市过滤与北交所范围；无有效行情时显示明确提示。 | Corrects delisting and Beijing-market filters for A-share directories and explains unavailable quotes. |
-| 修复 Binance 毫秒时间戳在设备上的精度损失，5 分钟 K 线点距恢复为 300 秒。 | Preserves Binance timestamp precision on the device, restoring 300-second spacing for 5-minute candles. |
-| 为请求传入底层超时参数，增加失败退避，并避免旧请求未返回时重复启动同一后端的 TLS 请求。 | Passes native timeout options, adds retry backoff, and prevents the same backend from starting overlapping TLS requests while an earlier request remains pending. |
+| 网页和设备端的股票 K 线、折线与均线按有效数据点等距绘制。 | Spaces stock candles, line charts, and moving averages evenly on the web and on the device. |
+| 股票历史请求失败时尝试备用来源。沪深分钟 K 线可用新浪，港股可用腾讯分时聚合；刷新失败时保留同一标的和周期的已有历史。 | Falls back to alternate stock-history sources, including Sina intraday candles for mainland shares and aggregated Tencent minute samples for Hong Kong. Keeps existing history for the same instrument and interval when a refresh fails. |
+| 网页首屏显示当前标的名称，设备界面按需为中文股票名称加载字库。 | Shows the active instrument name on the initial web page and loads a Chinese font for on-device stock names when needed. |
 
 [完整更新记录 / Full changelog](CHANGELOG.md) · [应用介绍页 / App information page](package/info.html)
 
