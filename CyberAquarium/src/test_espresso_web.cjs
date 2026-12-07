@@ -7,7 +7,7 @@ const nodes={}, timers=new Map();
 let nextTimer=0, hold, lastRequest, posts=0;
 let navigated=null;
 function element(tag=""){
-  return {tag,options:[],files:[],children:[],attrs:{},style:{},value:"",classList:{toggle(){}},
+  return {tag,options:[],files:[],children:[],attrs:{},style:{setProperty(k,v){this[k]=v}},value:"",classList:{toggle(){}},
     set id(id){nodes[id]=this;this.key=id},get id(){return this.key},get firstElementChild(){return this.children[0]},
     add(o){this.options.push(o)},append(...children){this.children.push(...children)},setAttribute(k,v){this.attrs[k]=v},
     dispatchEvent(event){if(event.bubbles && event.type==="change")nodes.controls.change({target:this})},
@@ -40,7 +40,7 @@ const keys=vm.runInContext("fields.slice()",ctx);
 let state={revision:1,token:"fixture",asset_dir:"/sd/apps/CyberAquarium/espresso",random_bg:2,
   reef_presets:[[2,1,1,1,1,1],[4,2,2,1,2,1],[4,4,4,3,3,2]],
   config:Object.fromEntries(keys.map(k=>[k,0]))};
-Object.assign(state.config,{style:1,chibi_plants:2,hunger:2,portion:2,reef_bg:5,reef_density:2,interval:60,
+Object.assign(state.config,{style:1,neon_fps:20,chibi_plants:2,hunger:2,portion:2,reef_bg:5,reef_density:2,interval:60,
   reef_slot1:1,reef_slot2:2,reef_slot3:10,reef_slot4:3,reef_slot5:4,fish_image:0,bg_image:0});
 state.reef_presets[1].forEach((n,i)=>state.config["reef_count"+(i+1)]=n);
 ctx.state=structuredClone(state);vm.runInContext("syncForm(state)",ctx);
@@ -53,6 +53,9 @@ function flush(){
 (async()=>{
   assert.match(html,/<a href="\/main"[^>]+id="home"/);
   assert.doesNotMatch(html,/<button[^>]*type="submit"/i);
+  assert.deepEqual(nodes.neon_fps.options.map(o=>o.value),["20","25"]);
+  assert.ok(html.includes('body.neon .neon-source'));
+  assert.ok(html.includes('href="https://github.com/youxia173/youxia173-holocubic-apps"'));
   assert.equal(nodes.espresso.hidden,true);
   const small=nodes.smallGrid.children[0],steppers=small.children[3].children;
   assert.equal(steppers[0].disabled,true);
@@ -61,7 +64,8 @@ function flush(){
   assert.equal(nodes.smallGrid.children[1].children[3].children[2].disabled,true);
   const big=nodes.bigGrid.children.map(card=>card.children[3].children);
   assert.equal(nodes.smallGrid.children.length,4);assert.equal(big.length,4);
-  const plants=nodes.gardenGrid.children.map(card=>card.children[3].children);
+  assert.equal(nodes.gardenGrid.children.length,4);
+  const plants=nodes.gardenGrid.children.filter(card=>!card.hidden).map(card=>card.children[3].children);
   assert.equal(plants.length,3);
   for(let i=0;i<6;i++)plants[i%3][2].click();
   assert.equal(nodes.gardenTotal.textContent,"6 / 6 丛");assert.ok(plants.every(step=>step[2].disabled));

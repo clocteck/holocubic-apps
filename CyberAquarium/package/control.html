@@ -47,7 +47,9 @@ form{margin:0}fieldset{min-width:0;margin:0;border:1px solid var(--line);border-
 }
 legend,.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 h2{font-size:1.15rem;letter-spacing:.015em}fieldset:disabled{opacity:.62}
-#appearance{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px;padding:12px 18px}
+#appearance{margin-bottom:16px;padding:12px 18px}
+.style-controls{display:flex;align-items:center;justify-content:space-between;gap:14px}
+#neonAuthor{margin:8px 0 0}
 .segment{display:flex;gap:4px;padding:3px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.52)}
 .segment button{border:0;background:transparent;color:var(--quiet);border-radius:8px;padding:8px 15px;min-height:38px;font-weight:600}
 .segment button[aria-pressed=true]{background:var(--accent);color:#fff;box-shadow:0 2px 5px rgba(35,75,92,.18)}
@@ -85,6 +87,14 @@ details{margin-top:15px;border-top:1px solid var(--line);padding-top:12px}summar
 .line-fish code{display:grid;place-content:center;height:56px;white-space:pre;color:var(--accent);font:600 11px/1 "Courier New",monospace}
 #gardenGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .line-portrait{display:block;width:min(100%,64px);aspect-ratio:4/3;align-self:center;border-radius:7px;background:#203a47 url("line-choices.png") no-repeat;background-size:400% 100%}
+#gardenGrid .line-portrait{background-position-x:var(--line-x)}
+.neon #gardenGrid .line-portrait{background-color:#000;background-image:url("neon-garden.png");background-size:400% 100%;background-position-x:var(--neon-x)}
+#buddiesGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#buddiesGrid .line-portrait{background:#000 url("buddies.png") no-repeat;background-size:200% 100%}
+#reefLifeGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#reefLifeGrid .line-portrait{background:#000 url("reef-life.png") no-repeat;background-size:300% 100%}
+.neon #gardenGrid{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:420px){.neon #gardenGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .line-fish .step{display:grid;grid-template-columns:minmax(0,1fr) 1.2em minmax(0,1fr);max-width:100px;gap:1px}
 .line-fish .step button{width:100%;max-width:36px;justify-self:center}.line-fish .step span{min-width:0}
 #blue_dart+code{color:#155a97}#pink_tetra+code{color:#97375d}
@@ -93,15 +103,27 @@ details{margin-top:15px;border-top:1px solid var(--line);padding-top:12px}summar
 .step button{width:36px;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:1.1rem}.step button:disabled{opacity:.35}
 .step span{min-width:1.5em;text-align:center;font-variant-numeric:tabular-nums}
 @media(max-width:740px){main{max-width:580px;padding-top:20px}.layout{grid-template-columns:1fr}.column{gap:12px}header{margin-bottom:16px}}
-@media(max-width:420px){#appearance{flex-wrap:wrap}fieldset{padding:14px}.choices{grid-template-columns:repeat(3,minmax(0,1fr))}.slot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.slot{padding:6px 8px}.segment button{padding:7px 9px}#appearance{padding:11px 12px;gap:5px}#appearance h2{font-size:.95rem}.home{padding:7px 10px}.line-fish{padding:6px 2px}.line-fish code{font-size:clamp(7px,1.9vw,9px);height:46px}.line-fish strong{font-size:.74rem}.line-fish .step button{padding:0}.line-fish .step{font-size:.83rem}}
+@media(max-width:420px){.style-controls{flex-wrap:wrap;gap:5px}fieldset{padding:14px}.choices{grid-template-columns:repeat(3,minmax(0,1fr))}.slot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.slot{padding:6px 8px}.segment button{padding:7px 9px}#appearance{padding:11px 12px}#appearance h2{font-size:.95rem}.home{padding:7px 10px}.line-fish{padding:6px 2px}.line-fish code{font-size:clamp(7px,1.9vw,9px);height:46px}.line-fish strong{font-size:.74rem}.line-fish .step button{padding:0}.line-fish .step{font-size:.83rem}}
+.neon .neon-fish{display:block;width:64px;height:38px;align-self:center;background:#000 url(neon-choices.png) var(--sprite-x) center / 800% 100% no-repeat!important;color:transparent;font-size:0}
+.neon-0{--sprite-x:0.0%}
+.neon-1{--sprite-x:14.285714285714286%}
+.neon-2{--sprite-x:28.571428571428573%}
+.neon-3{--sprite-x:42.857142857142854%}
+.neon-4{--sprite-x:57.142857142857146%}
+.neon-5{--sprite-x:71.42857142857143%}
+.neon-6{--sprite-x:85.71428571428571%}
+.neon-7{--sprite-x:100.0%}
+.neon-source{display:none}
+body.neon .neon-source{display:block;text-align:center;color:var(--quiet);font-size:13px;margin:20px 0 8px;overflow-wrap:anywhere}
+.neon-source a{color:inherit;text-underline-offset:3px}
 </style>
 </head>
 <body><main>
 <header><div><h1>赛博鱼缸</h1><div class="telemetry"><p id="live">正在连接鱼缸…</p><output role="status" id="notice"></output></div></div><a href="/main" class="home" id="home"><span aria-hidden="true">←</span> 返回主页</a></header>
 <form id="controls">
-<fieldset disabled id="appearance"><legend>显示风格</legend><h2 aria-hidden="true">显示风格</h2><input id="style" type="hidden"><div class="segment" role="group" aria-label="显示风格"><button type="button" id="lineStyle" aria-pressed="false">线条鱼缸</button><button type="button" id="reefStyle" aria-pressed="false">写实水族箱</button><button type="button" id="chibiStyle" aria-pressed="false">Q 版鱼缸</button></div></fieldset>
+<fieldset disabled id="appearance"><legend>显示风格</legend><div class="style-controls"><h2 aria-hidden="true">显示风格</h2><input id="style" type="hidden"><div class="segment" role="group" aria-label="显示风格"><button type="button" id="lineStyle" aria-pressed="false">线条鱼缸</button><button type="button" id="reefStyle" aria-pressed="false">写实水族箱</button><button type="button" id="chibiStyle" aria-pressed="false">Q 版鱼缸</button><button type="button" id="neonStyle" aria-pressed="false">霓虹鱼缸</button></div></div><p class="muted" id="neonAuthor" hidden>霓虹鱼缸风格作者：游侠173</p></fieldset>
 <fieldset disabled id="play"><legend>互动模式</legend><div class="play-options"><h2 aria-hidden="true">互动模式</h2>
-<input type="hidden" id="fishing"><div class="segment" role="group" aria-label="互动模式"><button type="button" id="watchMode" aria-pressed="true">观赏</button><button type="button" id="fishMode" aria-pressed="false">钓鱼</button></div>
+<button type="button" id="feedNow">投喂一次</button><input type="hidden" id="fishing"><div class="segment" role="group" aria-label="互动模式"><button type="button" id="watchMode" aria-pressed="true">观赏</button><button type="button" id="fishMode" aria-pressed="false">钓鱼</button></div>
 <label id="difficultyRow" hidden>难度<select id="difficulty"><option value="3">简单 · 1.5 秒</option><option value="2">中等 · 1 秒</option><option value="1">困难 · 0.56 秒</option></select></label></div>
 <p class="muted" id="rodHelp">设备向后倾斜超过 35°，持续超过 2.5 秒可切换模式。</p></fieldset>
 <div class="layout"><div class="column">
@@ -110,7 +132,11 @@ details{margin-top:15px;border-top:1px solid var(--line);padding-top:12px}summar
 <fieldset disabled id="chibiBig" hidden><legend>Q 版大鱼</legend><div class="section-head"><h2 aria-hidden="true">Q 版大鱼</h2><small id="chibiBigTotal"></small></div><div class="line-grid" id="chibiBigGrid"></div></fieldset>
 <fieldset disabled id="small"><legend>小鱼</legend><div class="section-head"><h2 aria-hidden="true">小鱼</h2><small id="smallTotal"></small></div><div class="line-grid" id="smallGrid"></div></fieldset>
 <fieldset disabled id="big"><legend>大鱼</legend><div class="section-head"><h2 aria-hidden="true">大鱼</h2><small id="bigTotal"></small></div><div class="line-grid" id="bigGrid"></div></fieldset>
-<fieldset disabled id="garden"><legend>水草</legend><div class="section-head"><h2 aria-hidden="true">水草</h2><small id="gardenTotal"></small></div><input type="hidden" id="plant_style"><input type="hidden" id="plants"><div class="line-grid" id="gardenGrid"></div></fieldset>
+<fieldset disabled id="reefLife" hidden><legend>霓虹生物</legend><div class="section-head"><h2 aria-hidden="true">霓虹生物</h2><small id="reefLifeTotal"></small></div><div class="line-grid" id="reefLifeGrid"></div></fieldset>
+<fieldset disabled id="buddies" hidden><legend>捕水母伙伴</legend><div class="section-head"><h2 aria-hidden="true">捕水母伙伴</h2><small id="buddiesTotal"></small></div><div class="line-grid" id="buddiesGrid"></div>
+<div class="row"><label for="buddy_catch_pct">捕捉成功率</label><div><input type="range" id="buddy_catch_pct" min="0" max="100" step="1" value="70"> <output for="buddy_catch_pct" id="catchPctValue">70%</output></div></div>
+<small>网口碰到水母时，两位伙伴按这个概率捕获；逃脱的水母会继续在缸里游动。</small><small>每位限 1 个。添加任意伙伴，缸底就会出现 3 只小水母。切到观赏模式，可以看他们跑动、挥网捕捉。捕获后，新的小水母会从缸边游入。</small></fieldset>
+<fieldset disabled id="garden"><legend>水草</legend><div class="section-head"><h2 aria-hidden="true">水草</h2><small><span id="gardenTotal"></span><span id="coralsTotal" hidden></span></small></div><input type="hidden" id="plant_style"><input type="hidden" id="plants"><div class="line-grid" id="gardenGrid"></div></fieldset>
 </div><div class="column">
 <fieldset disabled id="chibiGarden" hidden><legend>水草</legend><div class="section-head"><h2 aria-hidden="true">水草</h2></div>
 <input type="hidden" id="chibi_plants"><div class="segment" role="group" aria-label="水草数量"><button type="button" id="qPlant2" aria-pressed="true">2 丛</button><button type="button" id="qPlant4" aria-pressed="false">4 丛</button><button type="button" id="qPlant6" aria-pressed="false">6 丛</button></div></fieldset>
@@ -122,6 +148,7 @@ details{margin-top:15px;border-top:1px solid var(--line);padding-top:12px}summar
 <label class="upload">背景图片<input id="bgFile" type="file" accept="image/jpeg,image/png"></label>
 <label class="upload">鱼图 · 透明 PNG，鱼头向右<input id="fishFile" type="file" accept="image/png"></label></details></fieldset>
 <fieldset disabled id="scene"><legend>缸景</legend><div class="section-head"><h2 aria-hidden="true">缸景</h2></div>
+<div class="row" id="neonFpsRow" hidden><label for="neon_fps">目标帧率</label><select id="neon_fps"><option value="20">20 FPS</option><option value="25">25 FPS</option></select></div>
 </fieldset>
 
 <fieldset disabled id="feeding"><legend>投喂</legend><div class="section-head"><h2 aria-hidden="true">投喂</h2></div><div class="feed-grid"><div class="row"><label for="interval">自动间隔</label><select id="interval"><option value="-1">随机 30–60 秒</option><option value="15">15 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="120">2 分钟</option><option value="300">5 分钟</option><option value="0">关闭</option></select></div>
@@ -129,7 +156,9 @@ details{margin-top:15px;border-top:1px solid var(--line);padding-top:12px}summar
 <div class="row"><label for="portion">出粮量</label><select id="portion"><option value="1">少 · 3–5 粒</option><option value="2">中 · 4–6 粒</option><option value="3">多 · 6–8 粒</option></select></div>
 <div class="row"><label for="hunger">饥饿程度</label><select id="hunger"><option value="3">高</option><option value="2">中</option><option value="1">低</option></select></div>
 </div></fieldset>
-</div></div></form></main>
+</div></div></form>
+<footer class="neon-source">霓虹鱼缸来源 · <a href="https://github.com/youxia173/youxia173-holocubic-apps" target="_blank" rel="noopener noreferrer">youxia173/youxia173-holocubic-apps</a></footer>
+</main>
 <script src="espresso-ui.js"></script>
 <script>
 "use strict";
@@ -146,12 +175,15 @@ const groups = {
   chibiSmall: [["chibi1","小丑鱼",0],["chibi2","兰寿金鱼",1],["chibi3","飞鱼",2],["chibi4","海月水母",3]],
   chibiBig: [["chibi5","鲸鲨",4],["chibi6","三色锦鲤",5],["chibi7","蝠鲼",6],["chibi8","旗鱼",7]],
   garden: [["kelp","枝叶草",1],["pennywort","铜钱草",2],["feather","羽叶草",3]],
+  corals: [["coral","霓虹珊瑚草",4]],
+  buddies: [["spongebob","海绵宝宝",0],["patrick","派大星",1]],
+  reefLife: [["starfish","海星",0],["snail","蜗牛",1],["seahorse","海马",2]],
   scene: [["bubbles","气泡上限",12],["crabs","线条螃蟹",2]]
 };
 const byId = id => document.getElementById(id);
-const fields = ["style","fishing","difficulty","interval","sound","portion","hunger","plants","plant_style","chibi_plants",...EspressoUI.fieldNames];
+const fields = ["style","neon_fps","buddy_catch_pct","fishing","difficulty","interval","sound","portion","hunger","plants","plant_style","chibi_plants",...EspressoUI.fieldNames];
 let reefPresets=[],assetDir="",savedConfig={},images={fish_image:0,bg_image:0};
-const stockLimits = {small:10,big:10,garden:6,chibiSmall:10,chibiBig:10};
+const stockLimits = {small:10,big:10,garden:6,corals:3,buddies:2,reefLife:6,chibiSmall:10,chibiBig:10};
 const lineCards=new Map();
 function chooseField(key,value){
   const input=byId(key);
@@ -159,6 +191,14 @@ function chooseField(key,value){
   input.value=String(value);
   input.dispatchEvent(new Event("change",{bubbles:true}));
 }
+byId("feedNow").addEventListener("click",async()=>{
+  try {
+    const r=await fetch("feed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token})});
+    if (!r.ok) throw Error();
+    notice((await r.json()).fed?"饲料已撒入鱼缸":"请稍等片刻再投喂");
+  } catch {notice("投喂失败，请刷新后重试");}
+});
+byId("neonStyle").addEventListener("click",()=>chooseField("style",4));
 byId("lineStyle").addEventListener("click",()=>chooseField("style",1));
 byId("reefStyle").addEventListener("click",()=>chooseField("style",2));
 byId("chibiStyle").addEventListener("click",()=>chooseField("style",3));
@@ -179,9 +219,22 @@ for (const [group, entries] of Object.entries(groups)) {
     card.setAttribute("role","group");card.setAttribute("aria-label",name);
     if(group.startsWith("chibi")){
       glyph.className="chibi-portrait";glyph.style.backgroundPositionX=(extra*100/7)+"%";
+    }else if(group==="buddies"){
+      glyph.className="line-portrait";glyph.style.backgroundPositionX=(extra*100)+"%";
+    }else if(group==="reefLife"){
+      glyph.className="line-portrait";glyph.style.backgroundPositionX=(extra*50)+"%";
+    }else if(group==="garden" || group==="corals"){
+      glyph.className="line-portrait";
+      glyph.style.setProperty("--line-x",(extra*100/3)+"%");
+      glyph.style.setProperty("--neon-x",((extra-1)*100/3)+"%");
     }else if(typeof extra==="number"){
       glyph.className="line-portrait";glyph.style.backgroundPositionX=(extra*100/3)+"%";
     }else glyph.textContent=extra;
+    if(group==="small" || group==="big"){
+      const index=["blue_dart","pink_tetra","minnow","tetra","plume","x_tail","large","jelly"].indexOf(id);
+      glyph.className+=" neon-fish neon-"+index;
+
+    }
     glyph.setAttribute("aria-hidden","true");
     label.textContent=name;
     const step=document.createElement("div"),count=document.createElement("span");
@@ -194,19 +247,30 @@ for (const [group, entries] of Object.entries(groups)) {
     }
     const minus=adjust(-1),plus=adjust(1);
     step.append(minus,count,plus);card.append(input,glyph,label,step);
-    byId(group+"Grid").append(card);lineCards.set(id,{card,count,minus,plus});
+    byId((group==="corals"?"garden":group)+"Grid").append(card);lineCards.set(id,{card,count,minus,plus});
   }
 }
 function updateLimits() {
   for(const [group,cap] of Object.entries(stockLimits)){
     const total=groups[group].reduce((sum,[id])=>sum+Number(byId(id).value),0);
-    byId(group+"Total").textContent=total+" / "+cap+(group==="garden"?" 丛":" 条");
+    const unit=group==="garden" || group==="corals"?" 丛":(group==="buddies"?" 位":group==="reefLife"?" 只":" 条");
+    byId(group+"Total").textContent=(group==="corals"?" · 珊瑚草 ":"")+total+" / "+cap+unit;
     for(const [id] of groups[group]){
       const n=Number(byId(id).value),view=lineCards.get(id);
-      view.count.textContent=String(n);view.minus.disabled=n<=0;view.plus.disabled=total>=cap || (group.startsWith("chibi") && n>=4);
+      view.count.textContent=String(n);view.minus.disabled=n<=0;view.plus.disabled=total>=cap || (group==="buddies" && n>=1) || (group.startsWith("chibi") && n>=4);
       view.card.classList.toggle("active",n>0);
     }
   }
+  const neon=byId("style").value==="4";
+  byId("neonFpsRow").hidden=!neon;
+  byId("neonAuthor").hidden=!neon;
+  byId("buddies").hidden=!neon;
+  byId("reefLife").hidden=!neon;
+  byId("coralsTotal").hidden=!neon;
+  lineCards.get("coral").card.hidden=!neon;
+  document.body.classList.toggle("neon",neon);
+  byId("neonStyle").setAttribute("aria-pressed",String(neon));
+  byId("feedNow").disabled=byId("fishing").value==="1";
   byId("lineStyle").setAttribute("aria-pressed",String(byId("style").value==="1"));
   byId("reefStyle").setAttribute("aria-pressed",String(byId("style").value==="2"));
   byId("chibiStyle").setAttribute("aria-pressed",String(byId("style").value==="3"));
@@ -223,7 +287,7 @@ let revision,token,busy=false,saveTimer=0,retryMs=1500,pollEpoch=0;
 let returnHome=false;
 const pending=new Map(), uploads={bg_image:null,fish_image:null};
 const micLabels={off:"声控已关",busy:"麦克风忙，稍后重试",unavailable:"麦克风不可用",listening:"监听中"};
-const feedLabels={shake:"摇晃",sound:"声音",auto:"定时"};
+const feedLabels={manual:"手动",shake:"摇晃",sound:"声音",auto:"定时"};
 const notice=text=>{byId("notice").textContent=text};
 function hasEdits(){return pending.size>0 || !!uploads.bg_image || !!uploads.fish_image}
 byId("home").addEventListener("click",e=>{
@@ -231,10 +295,15 @@ byId("home").addEventListener("click",e=>{
   e.preventDefault();returnHome=true;
   if(!busy){clearTimeout(saveTimer);flush()}
 });
+function showCatchPct(){
+  byId("catchPctValue").textContent=byId("buddy_catch_pct").value+"%";
+}
+byId("buddy_catch_pct").addEventListener("input",showCatchPct);
 function syncForm(s){
   revision=s.revision;token=s.token;assetDir=s.asset_dir;savedConfig={...s.config};reefPresets=s.reef_presets;
   images={fish_image:s.config.fish_image,bg_image:s.config.bg_image,random_bg:s.random_bg};
   for(const key of fields) if(!pending.has(key))byId(key).value=String(s.config[key]);
+  showCatchPct();
   EspressoUI.setOptions(images);EspressoUI.mode(images);updateLimits();
   for(const f of document.querySelectorAll("fieldset"))f.disabled=false;
 }

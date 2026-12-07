@@ -73,7 +73,7 @@ end
 
 function Reef:required(c,first_only)
   local files={}
-  if c.style~=1 then
+  if c.style==2 or c.style==3 then
     local bg=self:background(c)
     if bg then files[bg]=true end
     for group=1,group_count(c) do
@@ -173,7 +173,7 @@ end
 
 function Reef:trim(c)
   self:close_pack()
-  if not c or c.style==1 then self:trim_tiles() end
+  if not c or c.style==1 or c.style==4 then self:trim_tiles() end
   local keep=c and self:required(c) or {}
   local discard={}
   for key,source in pairs(self.cache) do

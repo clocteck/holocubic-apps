@@ -8,12 +8,26 @@ local function get_reef()
   if not reef then reef=dofile(directory .. "/espresso.lua").new(directory) end
   return reef
 end
-local tank = Aquarium.new(web.config,web.config.style~=1 and get_reef() or nil)
-tank.angling=dofile(directory.."/fishing.lua").new()
-local function frame_period()
-  return tank.config.style==3 and 40 or 33
+local neon
+local tank = Aquarium.new(web.config,Aquarium.uses_reef(web.config.style) and get_reef() or nil)
+local function open_neon()
+  if not tank.buddy_ai then
+    tank.buddy_ai=dofile(directory.."/jelly-buddies.lua")
+    tank.buddy_ai.configure(tank,tank.config)
+  end
+  return dofile(directory.."/neon.lua").new(directory)
 end
-local frames = {count=0, fps=0, period=frame_period()}
+tank.angling=dofile(directory.."/fishing.lua").new()
+local function target_fps()
+  if tank.config.style==4 then return tank.config.neon_fps end
+  return tank.config.style==3 and 25 or 30
+end
+local function frame_period(target)
+  if target==20 then return 50 end
+  return target==25 and 40 or 33
+end
+local frames = {count=0, fps=0, target=target_fps()}
+frames.period=frame_period(frames.target)
 
 local root = lv_scr_act()
 lv_obj_clean(root)
@@ -75,6 +89,7 @@ end
 
 local crab_style = {color=0xF28A78, width=1}
 local function crab(index, now)
+  if neon then neon.crab(canvas,index,now);return end
   local phase = now * 0.68 + 2.5 * index
   local x = math.floor(160 + math.sin(phase * 0.29 + index) * 120)
   local y = tank.bottom - 5
@@ -99,6 +114,10 @@ end
 local function draw_fish(fish, now, target, x, y)
   local kind = fish.species
   if not x then x,y=tank.angling:position(fish,now) end
+  if tank.config.style==4 then
+    neon.fish(target or canvas,fish,now,x,y)
+    return
+  end
   if fish.id=="jelly" then
     lv_canvas_draw_img(target or canvas,math.floor(x-kind.half_width+.5),math.floor(y-kind.half_height+.5),fish.jelly_frame)
     return
@@ -149,7 +168,7 @@ local function prepare_catch(now)
   local r=tank.angling
   if r.phase~="lift" or tank.config.style~=1 then catch_subject=nil;return end
   if catch_subject==r.fish then return end
-  if r.fish.id=="jelly" and not r.fish.jelly_frame then
+  if tank.config.style==1 and r.fish.id=="jelly" and not r.fish.jelly_frame then
     if not jelly_frames[0] then
       local h=lv_img_load_bmp565(directory.."/line/j0.bmp")
       assert(h and h>0,"Cannot load jellyfish pose");jelly_frames[0]={handle=h}
@@ -171,14 +190,20 @@ end
 local function draw_line_catch()
   local r=tank.angling
   if r.phase~="lift" then return end
+  if neon then
+    neon.fish(canvas,r.fish,r.started,r.air_x,r.air_y,r.scale)
+    return
+  end
   lv_canvas_draw_img(canvas,math.floor(r.air_x-52+.5),math.floor(r.air_y-28+.5),{canvas_id=catch_canvas},
     {zoom=math.floor(256*r.scale+.5),pivot={x=52,y=28},antialias=true})
 end
 
 local function render(first)
+  if tank.config.style==4 and not neon then neon=open_neon()
+  elseif tank.config.style~=4 and neon then neon.close();neon=nil end
   local now = tank.time
   if reef and reef.discard then reef:release_unused() end
-  if tank.config.style~=1 and (first or reef.pending) then
+  if Aquarium.uses_reef(tank.config.style) and (first or reef.pending) then
     local ready,why=reef:prepare_frame(tank,first)
     if not ready then
       local fallback={}
@@ -198,12 +223,13 @@ local function render(first)
   end
   prepare_catch(now)
   lv_canvas_frame_begin(canvas)
-  if tank.config.style~=1 then
+  if Aquarium.uses_reef(tank.config.style) then
     reef:draw(canvas,tank)
     if tank.config.fishing==1 then tank.angling:draw(canvas,tank) end
     lv_canvas_frame_end(canvas)
     return
   end
+  if neon then neon.scene(canvas,tank) else
   lv_canvas_fill_bg(canvas, 0x000000, 255)
 
   for i = 0, surface_groups - 1 do
@@ -213,13 +239,20 @@ local function render(first)
     local glyph = water[1 + (i + math.floor(now * 3)) % #water]
     draw(x, y - 8, glyph, 0x2ABFDE)
   end
+  end
   for _, b in ipairs(tank.bubbles) do
-    circle(b.x, b.y, b.r, 0x469CFF)
+    if neon then
+      neon.bubble(canvas,b,now)
+    else
+      circle(b.x, b.y, b.r, 0x469CFF)
+    end
   end
 
-  for i,plant in ipairs(tank.plants) do
-    local tip_x=tank:plant_tip(plant,i)
-    draw_plant(canvas,plant.kind,plant.x,tank.bottom-2,plant.height,tip_x-plant.x)
+  if not neon then
+    for i,plant in ipairs(tank.plants) do
+      local tip_x=tank:plant_tip(plant,i)
+      draw_plant(canvas,plant.kind,plant.x,tank.bottom-2,plant.height,tip_x-plant.x)
+    end
   end
 
   for i = 1, tank.config.crabs do crab(i, now) end
@@ -230,6 +263,7 @@ local function render(first)
       draw(fish.spark_x-4, fish.spark_y-10, "*", 0xFFECA2)
     end
   end
+  if neon then neon.buddies(canvas,tank,now) end
   draw_line_catch()
   for _, pellet in ipairs(tank.food) do
     circle(pellet.x, pellet.y, pellet.radius, 0xFFDC40, 2)
@@ -246,6 +280,7 @@ local function stop()
   stopped = true
   if input then input:close();input=nil end
   app.set_home_exit(true)
+  if neon then neon.close();neon=nil end
   mic:stop()
   web:close()
   if timer then
@@ -270,14 +305,20 @@ local function tick()
     return
   end
   local now_ms = millis()
-  local period=frame_period()
+  local target=target_fps()
+  if target~=frames.target then
+    frames.target,frames.fps=target,0
+    sample_start,sample_count=now_ms,0
+  end
+  local period=frame_period(target)
   if period~=frames.period then
     timer:interval(period)
-    frames.period,frames.fps=period,0
-    sample_start,sample_count=now_ms,0
+    frames.period=period
   end
   local elapsed = ((now_ms - last_ms) & 0x7fffffff) / 1000
   local dt = math.min(elapsed, 0.16)
+  if tank.config.style==4 and not neon then neon=open_neon()
+  elseif tank.config.style~=4 and neon then neon.close();neon=nil end
   local now = tank.time + elapsed
   local pad=controller and controller.state and controller.state("ble-main")
   input:pad(pad)
@@ -320,7 +361,9 @@ assert(app.set_home_exit(false))
 timer:alarm(frames.period, tmr.ALARM_AUTO, function()
   local ok, err = pcall(tick)
   if not ok then
-    print("Cyber Aquarium: " .. tostring(err))
+    local message="frame "..frames.count..": "..tostring(err)
+    pcall(file.putcontents,directory.."/last-error.txt",message)
+    print("Cyber Aquarium: "..message)
     pcall(stop)
     app.exit()
   end

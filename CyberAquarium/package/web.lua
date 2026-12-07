@@ -82,9 +82,25 @@ function Web:toggle_fishing(tank,mic)
   self.notice=nil
 end
 
+local function asset(dir,start,size)
+  local fd=assert(file.open(dir.."/neon.pack","r"))
+  local chunks={}
+  if fd:seek("set",start)==start then
+    while size>0 do
+      local part=fd:read(math.min(4096,size))
+      if not part or #part==0 then break end
+      chunks[#chunks+1]=part
+      size=size-#part
+    end
+  end
+  fd:close()
+  assert(size==0,"incomplete neon asset")
+  return table.concat(chunks)
+end
 function Web:start(tank, mic, get_reef, frames)
   local function state()
-    return {version="1.1.3", fps=frames.fps, frames=frames.count, period=frames.period,
+    return {version="1.3.30", fps=frames.fps, frames=frames.count, period=frames.period,
+      swim_backend=tank.config.style==4 and (tank.swim_advance and "C" or "Lua") or nil,
       asset_dir=self.directory.."/espresso", random_bg=tank.reef and tank.reef.random_bg, notice=self.notice, config=self.config, revision=self.revision, token=self.token, mic=mic.state,
       rms=math.floor(mic.rms + 0.5), feeds=tank.feeds, last_feed=tank.last_feed,
       reef_presets=self.aquarium.reef_presets,
@@ -112,15 +128,38 @@ function Web:start(tank, mic, get_reef, frames)
     return {type="application/javascript; charset=utf-8", status="200 OK", headers={["Cache-Control"]="no-store"},
       body=assert(file.getcontents(self.directory.."/espresso-ui.js"))}
   end)
+  self:register(httpd.GET, "/neon-choices.png", function()
+    return {type="image/png",body=asset(self.directory,1719155,18116)}
+  end)
+  self:register(httpd.GET, "/neon-garden.png", function()
+    return {type="image/png",status="200 OK",body=asset(self.directory,1737271,7075)}
+  end)
+  self:register(httpd.GET, "/buddies.png", function()
+    return {type="image/png",body=asset(self.directory,1744346,9475)}
+  end)
+  self:register(httpd.GET, "/reef-life.png", function()
+    return {type="image/png",body=asset(self.directory,1753821,3761)}
+  end)
+  self:register(httpd.POST, "/feed", function(req)
+    local doc=decode(req.getbody())
+    if not doc or doc.token~=self.token then return response({error="expired"},"403 Forbidden") end
+    return response({fed=tank:feed(tank.time,"manual")})
+  end)
   self:register(httpd.GET, "/state", function() return response(state()) end)
   self:register(httpd.POST, "/settings", function(req)
     local doc = decode(req.getbody())
+    -- Keep newer options when an older settings page saves a change.
+    if doc and type(doc.config)=="table" then
+      for _,key in ipairs({"neon_fps","spongebob","patrick","buddy_catch_pct"}) do
+        if doc.config[key]==nil then doc.config[key]=self.config[key] end
+      end
+    end
     if not doc or not self.aquarium.valid(doc.config) then return response({error="invalid"}, "400 Bad Request") end
     if doc.token ~= self.token then return response({error="expired"}, "403 Forbidden") end
     if doc.revision ~= self.revision then return response({error="conflict"}, "409 Conflict") end
     self.aquarium.apply_presets(doc.config)
-    local reef=doc.config.style~=1 and get_reef() or tank.reef
-    if reef then
+    local reef=self.aquarium.uses_reef(doc.config.style) and get_reef() or tank.reef
+    if self.aquarium.uses_reef(doc.config.style) then
       local ready,why=reef:prepare(doc.config)
       if not ready then return response({error=why}, "422 Unprocessable Entity") end
     end

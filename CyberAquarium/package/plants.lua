@@ -33,11 +33,17 @@ local shapes={
   }
 }
 local styles={}
+local neon_leaves={}
 for _,paths in pairs(shapes) do
   for _,path in ipairs(paths) do styles[path[1]]={color=path[1],width=1} end
 end
+for _,path in ipairs(shapes.pennywort) do
+  local green=(path[1]>>8)&255
+  neon_leaves[path[1]]={color=((green//2)<<16)|(math.min(255,green+48)<<8)|green,width=1}
+end
+local leaf_glow={color=0x1F5B46,width=3}
 local points={}
-return function(canvas,kind,x,base_y,height,lean)
+return function(canvas,kind,x,base_y,height,lean,neon_leaves_on)
   for _,path in ipairs(shapes[kind]) do
     local n=0
     for i=2,#path,2 do
@@ -46,6 +52,7 @@ return function(canvas,kind,x,base_y,height,lean)
       points[n+2]=math.floor(base_y-height*t+0.5)
       n=n+2
     end
-    lv_canvas_draw_line(canvas,points,n//2,styles[path[1]])
+    if neon_leaves_on then lv_canvas_draw_line(canvas,points,n//2,leaf_glow) end
+    lv_canvas_draw_line(canvas,points,n//2,(neon_leaves_on and neon_leaves or styles)[path[1]])
   end
 end
