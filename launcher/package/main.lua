@@ -146,14 +146,15 @@ end
 
 local function start_display_schedule_service()
   if not app or not app.start_service then return end
-  local updated = ensure_display_schedule_service()
-  local running = rawget(_G, "DISPLAY_SCHEDULE_SERVICE")
-  if not updated
-      and type(running) == "table"
-      and not version_lt(tostring(running.VERSION or ""), DISPLAY_SCHEDULE_BUNDLE_VERSION)
-      and tostring(running.BUILD or "") == DISPLAY_SCHEDULE_BUNDLE_BUILD then
-    return
+  -- Each service has its own Lua state. Launcher cannot see its globals.
+  for _, service in ipairs(app.services()) do
+    if service.id == DISPLAY_SCHEDULE_SERVICE_ID and service.running
+        and not version_lt(service.version, DISPLAY_SCHEDULE_BUNDLE_VERSION)
+        and read_info_value(DISPLAY_SCHEDULE_APP_DIR .. "/app.info", "build") == DISPLAY_SCHEDULE_BUNDLE_BUILD then
+      return
+    end
   end
+  ensure_display_schedule_service()
   pcall(function() app.start_service(DISPLAY_SCHEDULE_SERVICE_ID) end)
 end
 
@@ -459,6 +460,7 @@ end
 local function has_display_icon(item)
   local app_id = text_or(item and item.id, "")
   if app_id == "" then return false end
+  if STATE.icon_sizes[app_id] then return true end
   local size = read_png_size("/sd/apps/" .. app_id .. "/main.png")
   if not size then return false end
   STATE.icon_sizes[app_id] = size
@@ -762,24 +764,48 @@ local function app_list_signature(list)
   return table.concat(ids, "\n")
 end
 
+-- Validate only the next visible slot. Removing an invalid icon before
+-- the center shifts its array index, but must not change the selection.
+local function prepare_neighbor(dir)
+  local apps = STATE.apps
+  while #apps > 1 do
+    local index = (STATE.index - 1 + dir) % #apps + 1
+    if has_display_icon(apps[index]) then return end
+    table.remove(apps, index)
+    if index < STATE.index then STATE.index = STATE.index - 1 end
+  end
+end
+
 local function load_apps(list, select_id)
   STATE.icon_sizes = {}
-  list = type(list) == "table" and list or (app.list() or {})
+  list = type(list) == "table" and list or (app.list({icons=false}) or {})
   STATE.app_list_signature = app_list_signature(list)
-  local visible = {}
-  for _, item in ipairs(list) do
-    if has_display_icon(item) then
-      visible[#visible + 1] = item
+  STATE.apps = list
+  -- A requested app may be absent or have no usable icon.
+  local selected
+  if select_id then
+    for i, item in ipairs(list) do
+      if item.id == select_id and has_display_icon(item) then
+        selected = i
+        break
+      end
     end
   end
-  STATE.apps = visible
-  for i, item in ipairs(visible) do
-    if item.id == select_id then
-      STATE.index = i
-      break
+  if selected then
+    STATE.index = selected
+  else
+    local i = 1
+    while i <= STATE.index and i <= #list do
+      if has_display_icon(list[i]) then
+        i = i + 1
+      else
+        table.remove(list, i)
+      end
     end
+    clamp_index()
   end
-  clamp_index()
+  prepare_neighbor(-1)
+  prepare_neighbor(1)
   render_initial()
   show_initial_labels()
 end
@@ -794,7 +820,7 @@ local function start_app_list_watch()
     if STATE.animating then
       return
     end
-    local ok, list = pcall(function() return app.list() end)
+    local ok, list = pcall(function() return app.list({icons=false}) end)
     if ok and type(list) == "table"
       and app_list_signature(list) ~= STATE.app_list_signature then
       load_apps(list)
@@ -827,6 +853,7 @@ local function move(delta)
   if #STATE.apps < 2 then
     render_initial()
   else
+    prepare_neighbor(delta)
     start_slide(delta)
   end
 end
@@ -913,7 +940,7 @@ end
 local function find_autostart_app()
   local list = {}
   if app and app.list then
-    list = app.list() or {}
+    list = app.list({icons=false}) or {}
   else
     list = STATE.apps
   end
@@ -1088,6 +1115,5 @@ if controller and controller.state and tmr and tmr.create then
   end)
 end
 
--- Register the global display wake callbacks after Launcher key handlers so
--- scheduled screen-off can always be woken while the desktop is active.
+-- Keep an existing service alive so alarm and sleep state survive app switches.
 start_display_schedule_service()

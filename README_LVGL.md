@@ -567,6 +567,29 @@ Notes:
 - `lv_snapshot_save_to_png` supports `/sd/...` and `S:/...` paths. You must still call
   `lv_snapshot_free` after saving.
 
+#### Faster binary font loading with 32-bit glyph headers
+
+For LVGL 8 `.bin` fonts, check the **per-glyph header** before reducing character coverage.
+The loader in `lv_font_loader.c` computes
+`nbits = advance_width_bits + 2 * xy_bits + 2 * wh_bits`.
+When `nbits % 8 == 0`, it reads each glyph bitmap as a block. Otherwise it reconstructs
+the bitmap bit by bit. Keep an already aligned layout.
+
+1. Launcher uses 5 bits each for X, Y, width and height. Zero-extend the unsigned advance
+   from 6 to 12 bits to change the header from **26 to 32 bits**. The advance value,
+   glyph dimensions and pixel depth stay the same.
+2. Repack each record in `glyf`, update `advance_width_bits` in `head`, rebuild the
+   `loca` offsets and update the `glyf` table length. Editing only `head` corrupts decoding.
+   See [Launcher’s align()](launcher/src/align-fonts.py) for this layout. The script's
+   main routine also trims Simplified Chinese coverage, so use only `align()` for alignment alone.
+3. Compare codepoint sets with [codepoints()](tools/check_font_coverage.py), then compare
+   glyph metrics and bitmap data without padding. Time the same font on the same device
+   with `millis()` immediately before and after `lv_font_load(path)`.
+
+On ESP32-S3 firmware 1.220, Launcher 1.38 loaded the same 7,215 Simplified Chinese font
+characters in about 582 ms instead of 961 ms. The file grew from 464,360 to 471,576 bytes.
+Loading took 514 ms after a separate reduction of 1,000 Han characters.
+
 ### Chart / Meter Handles
 
 - `lv_chart_add_series(chart_id, color[, axis]) -> series`
@@ -1290,6 +1313,31 @@ lv_canvas_frame_end(cvs)
 - snapshot 默认 `cf=LV_IMG_CF_TRUE_COLOR_ALPHA`；失败返回 `nil, err`
 - handle 仍被对象引用时不要提前释放
 - `lv_snapshot_save_to_png` 支持 `/sd/...` 和 `S:/...` 路径；保存后仍需调用 `lv_snapshot_free`
+
+#### 用 32 bit 字形描述头加快二进制字库加载
+
+制作 LVGL 8 的 `.bin` 字库时，先检查**每个字形的描述头**，保留原有字符集。
+`lv_font_loader.c` 按以下公式计算描述头位数。
+
+`nbits = advance_width_bits + 2 * xy_bits + 2 * wh_bits`
+
+当 `nbits % 8 == 0` 时，`lv_font_load()` 可以整块读取每个字形的位图，否则需要逐位重组。
+已按字节对齐的字库无需再扩到 32 bit。
+
+1. **计算位宽。** Launcher 的 X、Y 偏移和宽、高各占 5 位。将无符号的字符前进宽度
+   `advance_width_bits` 从 6 位扩到 12 位，高位补零，描述头就从 `6 + 2×5 + 2×5 = 26` 位
+   变为 `12 + 2×5 + 2×5 = 32` 位。实际字距、字形尺寸和像素位深均不变。
+2. **重新打包。** 更新 `head` 中的位宽，逐字重排 `glyf` 中的描述头和位图，重算 `loca`
+   偏移表和 `glyf` 表长。只改文件头会导致解码错位。相同布局可参考
+   [Launcher 的 align()](launcher/src/align-fonts.py)。该脚本的主程序还会精简简体字库，
+   只做对齐时请单独调用 `align()`。
+3. **核对和计时。** 用 [codepoints()](tools/check_font_coverage.py) 对比转换前后的码点集合，
+   再逐字核对前进宽度、偏移、宽高和去除填充位后的位图。在同一设备上，用 `millis()`
+   分别记录 `lv_font_load(path)` 调用前后的时间，单独比较加载耗时。
+
+在 ESP32-S3（固件 1.220，Launcher 1.38）上实测，简体字库保留全部 7,215 个字符时，
+文件从 464,360 增至 471,576 字节，加载耗时从约 961 ms 降至 582 ms（耗时减少约 39%）。
+后续的 514 ms 还包含删减 1,000 个低频汉字的收益。
 
 ### Chart / Meter Handles
 - `lv_chart_add_series(chart_id, color[, axis]) -> series`
