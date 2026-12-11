@@ -123,7 +123,6 @@ class AutostartApTests(unittest.TestCase):
         return g.shown
 
     def test_autostart_app_is_shown_while_waiting(self):
-        self.assertIn("load_apps(nil, should_autostart() and AUTOSTART_APP_ID or nil)", SOURCE)
         self.assertEqual(self.preselect("demo"), "demo")
 
     def test_preselection_falls_back_to_current_index(self):

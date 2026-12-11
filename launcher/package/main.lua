@@ -860,6 +860,16 @@ end
 
 local launch_item
 
+local selection_key = "launcher.selected"
+local selection_file = "/sd/apps/.launcher-selected"
+local use_ram = ram and ram.get and ram.set
+local selected_id
+if use_ram then
+  selected_id = ram.get(selection_key)
+elseif file and file.getcontents then
+  selected_id = file.getcontents(selection_file)
+end
+
 local function launch_current()
   local item = current_item()
   launch_item(item)
@@ -883,6 +893,13 @@ launch_item = function(item)
     stop_timer("ap_policy_timer")
   end
 
+  if item.id ~= selected_id then
+    if use_ram then
+      ram.set(selection_key, item.id)
+    elseif file and file.putcontents then
+      file.putcontents(selection_file, item.id)
+    end
+  end
   local ok, err = app.launch(item.id)
   if not ok then
     print("launch failed:", text_or(err, "unknown"))
@@ -902,11 +919,12 @@ local function boot_millis()
 end
 
 local function autostart_marker_exists()
+  if use_ram then return selected_id ~= nil end
   return path_exists(AUTOSTART_MARK_PATH)
 end
 
 local function mark_autostart_fired()
-  if not file or not file.open then
+  if use_ram or not file or not file.open then
     return
   end
   local fd = file.open(AUTOSTART_MARK_PATH, "w")
@@ -1028,8 +1046,7 @@ local function build_ui()
 end
 
 build_ui()
--- Show the autostart app instead of the first one while autostart is pending.
-load_apps(nil, should_autostart() and AUTOSTART_APP_ID or nil)
+load_apps(nil, should_autostart() and AUTOSTART_APP_ID or selected_id)
 start_app_list_watch()
 apply_timezone()
 sync_ntp_once()

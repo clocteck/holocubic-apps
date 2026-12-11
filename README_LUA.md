@@ -23,7 +23,7 @@ The APIs are divided into two groups to make them easier to learn:
 ## Compatibility Quick Reference
 
 - Fully compatible: `tmr`, `sjson`, `time`, `wifi`, `net`, `httpd`, `i2s`, `mqtt`
-- Extended: `file`, `http`, `websocket`, `zlib`, `np`, `viper`, `app`, `sys`,
+- Extended: `ram`, `file`, `http`, `websocket`, `zlib`, `np`, `viper`, `app`, `sys`,
   `key`, `imu`, `device`, `controller`, `ipc`; `ble` and `service_ui` are Service-only.
 
 ## Basic Conventions
@@ -253,6 +253,26 @@ Common events: `"connect"`, `"connfail"`, `"offline"`, `"message"`, `"suback"`,
 - `client:close()`
 
 ## Extended APIs
+
+### ram — shared PSRAM
+
+Launcher, foreground apps and services share one in-memory store. Values survive app exits and disappear on restart or power loss. Prefix keys with your app ID and keep secrets out of the store. Every script can read and change any key.
+
+```lua
+local ok, err = ram.set("demo.page", 3)
+local page = ram.get("demo.page") or 1
+print(page, ram.info().free)
+ram.remove("demo.page")
+```
+
+- `ram.set(key, value)` returns `true` on success. Values can be binary-safe strings, integers, floats or booleans. Use `json.encode` for tables.
+- `ram.get(key)` returns the original value or `nil` for a missing key. Test `value == nil` to distinguish a missing key from `false`.
+- `ram.remove(key)` returns `true` if it removed the key and `false` if it was absent.
+- `ram.info()` returns the entry `count` and the payload quota in bytes (`used`, `free`, `limit`). Keys and record overhead are excluded. Actual free PSRAM may be lower.
+
+Use string keys of 1–64 bytes. Up to 64 entries share a 256 KiB value quota, with a 64 KiB limit per value. Allocation is on demand. Invalid arguments, quota errors and allocation failures return `nil, err` and leave existing values intact. Each operation is atomic. Other scripts may write between calls.
+
+Check `ram and ram.get and ram.set` on older firmware. Launcher saves the selected app ID in `launcher.selected` and uses `/sd/apps/.launcher-selected` only when those APIs are absent.
 
 ### file
 
@@ -850,7 +870,7 @@ events, animations, GIFs, canvas, and related APIs.
 
 
 - 完全兼容：`tmr`、`sjson`、`time`、`wifi`、`net`、`httpd`、`i2s`、`mqtt`。
-- 扩展接口：`file`、`http`、`websocket`、`zlib`、`np`、`viper`、`app`、`sys`、`key`、`imu`、`device`、`controller`、`ipc`；`ble` 和 `service_ui` 仅供 Service 使用。
+- 扩展接口：`ram`、`file`、`http`、`websocket`、`zlib`、`np`、`viper`、`app`、`sys`、`key`、`imu`、`device`、`controller`、`ipc`；`ble` 和 `service_ui` 仅供 Service 使用。
 
 ## 基本约定
 
@@ -1067,6 +1087,26 @@ uart.on("data")
 - `client:close()`
 
 ## 扩展接口
+
+### ram 共享 PSRAM
+
+Launcher、前台应用和后台服务都能直接使用。退出应用后数据仍保留，重启或断电后清空。所有 Lua 脚本都能读写同一组键，建议用应用 ID 做前缀，不存密钥。
+
+```lua
+local ok, err = ram.set("demo.page", 3)
+local page = ram.get("demo.page") or 1
+print(page, ram.info().free)
+ram.remove("demo.page")
+```
+
+- `ram.set(key, value)` 成功返回 `true`。支持字符串（含二进制）、整数、浮点数和布尔值。表可用 `json.encode` 转成字符串。
+- `ram.get(key)` 返回原类型的值，键不存在时返回 `nil`。用 `value == nil` 区分缺失和 `false`。
+- `ram.remove(key)` 删除成功返回 `true`，键不存在返回 `false`。
+- `ram.info()` 返回 `count`（条数）、`used`、`free`、`limit`（值的已用、剩余、总配额，单位为字节）。配额不含键和管理开销，`free` 只表示配额余额。
+
+键为 1–64 字节的字符串，最多 64 条，单值最多 64 KiB，值合计最多 256 KiB。按需分配 PSRAM。参数错误、超限或分配失败返回 `nil, err`，写入失败保留原值。单次操作受锁保护，多次调用之间其他脚本可修改同一个键。
+
+兼容旧固件时检查 `ram and ram.get and ram.set`。Launcher 用 `launcher.selected` 记录选中的应用 ID，仅在接口缺失时使用 `/sd/apps/.launcher-selected`。
 
 ### file 文件
 
