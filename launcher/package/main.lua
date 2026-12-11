@@ -1069,6 +1069,12 @@ key.on(key.RIGHT, function(evt_type, ts_ms)
   end
 end)
 
+key.on(key.HOME, function(evt_type)
+  if evt_type == key.SHORT then
+    launch_current()
+  end
+end)
+
 key.on(key.UP, function(evt_type, ts_ms)
   if evt_type == key.LONG_START then
     STATE.repeat_up = 0
