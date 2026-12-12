@@ -1,0 +1,14 @@
+name = 小精灵鱼缸
+name_en = Little Sprite Aquarium
+name_zh = 小精灵鱼缸
+name_zh_cn = 小精灵鱼缸
+author = Codex
+kind = app
+category = tool
+catalog_scope = community
+entry = main.lua
+icon = main.png
+version = 0.20.0
+description_zh_cn = 养育霓虹小精灵，投喂孵化，捞鱼练习后逐阶进化
+description_en = Raise neon sprites, hatch eggs, and evolve companions through net fishing
+description = Raise neon sprites, hatch eggs, and evolve companions through net fishing
