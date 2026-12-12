@@ -2,6 +2,12 @@
 
 WiFi Setting Guide 是适配 HoloCubic 320 × 240 屏幕的首次联网引导 app。设备未联网时显示热点与配网地址；PCAPP 完成 USB 串口握手后自动切换到独立串口配网页；获得 Station IP 后自动切换到成功页，展示 WiFi、RSSI、IP、域名和控制网页二维码。
 
+## 2.2.3 更新内容
+
+- 精简等待页和联网成功页，补充浏览器访问、进入和退出应用的提示。
+- 最小字号调整至 12 像素，域名保持单行显示。
+- 中文界面使用精简字库，按需加载 WiFi 名称字库，字形头按字节对齐。
+
 ## 2.2.2 更新内容
 
 - 重排中英文等待配网和成功页面：纯黑背景、信息左对齐，右侧使用更大的二维码。
@@ -46,6 +52,7 @@ assets/*                 设计资源
 设备端字体路径：
 
 ```text
+/sd/apps/wifi_guide/font/ui_cn_13.bin
 /sd/apps/wifi_guide/font/msyh_cn_13.bin
 /sd/apps/wifi_guide/font/18chinese.bin
 ```
