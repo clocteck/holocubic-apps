@@ -1364,7 +1364,11 @@ local function check_state()
   end
 end
 
+local PAD_SOURCE = "ble-main"
+local PAD_SELECT, PAD_HOME = 4096, 32768
+
 local function leave_app()
+  if controller and controller.on then controller.on(PAD_SOURCE, nil) end
   stop_timer("poll_timer")
   if STATE.uart_scan_timer then pcall(function() STATE.uart_scan_timer:unregister() end) end
   if STATE.uart_connection_timer then pcall(function() STATE.uart_connection_timer:unregister() end) end
@@ -1391,6 +1395,12 @@ STATE.poll_timer:alarm(1200, tmr.ALARM_AUTO, check_state)
 key.on(key.HOME, function(event_type)
   if event_type == key.SHORT or event_type == key.START then leave_app() end
 end)
+
+if controller and controller.on then
+  controller.on(PAD_SOURCE, function(_, event)
+    if (event.pressed & (PAD_HOME | PAD_SELECT)) ~= 0 then leave_app() end
+  end)
+end
 
 -- Register before the first screen is presented, and show_setup() also
 -- re-registers it whenever the app returns to the waiting page.
