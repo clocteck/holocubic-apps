@@ -259,33 +259,6 @@ local function text_or(value, fallback)
   return tostring(value)
 end
 
-local APP_NAMES = {
-  launcher = { ["zh-CN"]="启动器", en="Launcher", ja="ランチャー", ["zh-TW"]="啟動器" },
-  ["2048"] = { ["zh-CN"]="2048", en="2048", ja="2048", ["zh-TW"]="2048" },
-  BTC = { ["zh-CN"]="股票", en="Ticker", ja="相場", ["zh-TW"]="股票" },
-  ConwayLife = { ["zh-CN"]="生命游戏", en="Conway's Life", ja="ライフゲーム", ["zh-TW"]="生命遊戲" },
-  devtools = { ["zh-CN"]="开发工具", en="DevTools", ja="開発ツール", ["zh-TW"]="開發工具" },
-  Spectrum = { ["zh-CN"]="频谱时钟", en="Spectrum", ja="スペクトラム", ["zh-TW"]="頻譜時鐘" },
-  ["time-calendar-weather-memo"] = { ["zh-CN"]="记事本", en="Assistant", ja="アシスタント", ["zh-TW"]="記事本" },
-  photos = { ["zh-CN"]="相册", en="Photos", ja="写真", ["zh-TW"]="相簿" },
-  wifi_guide = { ["zh-CN"]="配网指南", en="WiFi Setup", ja="WiFi 設定", ["zh-TW"]="配網指南" },
-  videos = { ["zh-CN"]="动图播放器", en="GIF Player", ja="GIF プレーヤー", ["zh-TW"]="動圖播放器" },
-  NixieClock = { ["zh-CN"]="全息时钟", en="Holo Clock", ja="ホロ時計", ["zh-TW"]="全息時鐘" },
-  settings = { ["zh-CN"]="设置", en="Settings", ja="設定", ["zh-TW"]="設定" },
-  mp3_player = { ["zh-CN"]="音乐", en="Music", ja="音楽", ["zh-TW"]="音樂" },
-  MatrixRain = { ["zh-CN"]="代码雨", en="Matrix Rain", ja="マトリックスレイン", ["zh-TW"]="程式碼雨" },
-  holopet = { ["zh-CN"]="Clawd 监控", en="Clawd Monitor", ja="Clawd モニター", ["zh-TW"]="Clawd 監控" },
-  devrun = { ["zh-CN"]="文件管理器", en="DevRun", ja="開発実行", ["zh-TW"]="檔案管理器" },
-  weather = { ["zh-CN"]="天气", en="Weather", ja="天気", ["zh-TW"]="天氣" },
-  holo_pc_monitor = { ["zh-CN"]="全息PC监控", en="PC Monitor", ja="PC モニター", ["zh-TW"]="全息PC監控" },
-  ["holo-retro-go"] = { ["zh-CN"]="复古游戏", en="Retro-Go", ja="レトロゲーム", ["zh-TW"]="復古遊戲" },
-  FluidPendant = { ["zh-CN"]="流体时钟", en="Fluid Pendant", ja="流体ペンダント", ["zh-TW"]="流體時鐘" },
-  aida_monitor = { ["zh-CN"]="AIDA64 监控", en="AIDA64 Monitor", ja="AIDA64 モニター", ["zh-TW"]="AIDA64 監控" },
-  xiaozhi = { ["zh-CN"]="小智", en="Xiaozhi", ja="Xiaozhi", ["zh-TW"]="小智" },
-  ["xiaozhi-service"] = { ["zh-CN"]="小智服务", en="Xiaozhi Service", ja="Xiaozhi サービス", ["zh-TW"]="小智服務" },
-  plane = { ["zh-CN"]="飞机大战", en="Plane", ja="飛行機", ["zh-TW"]="飛機大戰" },
-}
-
 local APP_INFO_CACHE = {}
 
 local function app_info_names(id)
@@ -317,10 +290,7 @@ local function localized_app_name(item)
   for _, key in ipairs(keys) do
     if info[key] and info[key] ~= "" then return info[key] end
   end
-  local known = APP_NAMES[id]
-  if known and known[LANGUAGE] then return known[LANGUAGE] end
-  if known and (LANGUAGE == "de" or LANGUAGE == "ja") and known.en then return known.en end
-  local raw = text_or(item.name, id)
+  local raw = text_or(info.name, text_or(item.name, id))
   -- 英文模式绝不把未本地化的 CJK 名称直接显示到桌面。
   if (LANGUAGE == "en" or LANGUAGE == "de" or LANGUAGE == "ja") and raw:find("[\128-\255]") then return id ~= "" and id or "App" end
   return raw

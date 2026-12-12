@@ -32,7 +32,7 @@ return function(A)
   label('badge',22,52,28,'R',large,0xFFA857)
   U.dot=box(66,64,6,6,0x999999);call(lv_obj_set_style_radius,U.dot,3,part)
   label('status',80,57,112,'',small,0xFFA857)
-  label('index',196,57,108,'01 / 20',small,0x777777)
+  label('index',196,57,108,'',small,0x777777)
   call(lv_obj_set_style_text_align,U.labels.index,LV_TEXT_ALIGN_RIGHT or 2,part)
   label('station',16,98,288,'网络收音机',large)
   label('title',16,137,288,'',small,0x999999)
@@ -49,10 +49,10 @@ return function(A)
   lv_obj_add_flag(U.list,LV_OBJ_FLAG_HIDDEN)
   local function text(k,v)if U.last[k]~=v then lv_label_set_text(U.labels[k],v);U.last[k]=v end end
   local words={
-    ['zh-CN']={playing='直播',connecting='连接中',buffering='缓冲中',waiting='等待服务',idle='已停止',error='播放失败',news='新闻',music='音乐',traffic='交通',finance='财经',custom='自定义',volume='音量',hint='左右切台  上下音量  Menu列表',list='上下选择  A播放  Menu返回'},
-    ['zh-TW']={playing='直播',connecting='連線中',buffering='緩衝中',waiting='等待服務',idle='已停止',error='播放失敗',news='新聞',music='音樂',traffic='交通',finance='財經',custom='自訂',volume='音量',hint='左右切台  上下音量  Menu列表',list='上下選擇  A播放  Menu返回'},
-    en={playing='Live',connecting='Connecting',buffering='Buffering',waiting='Waiting',idle='Stopped',error='Playback error',news='News',music='Music',traffic='Traffic',finance='Finance',custom='Custom',volume='Volume',hint='L/R: station  Up/down: volume',list='Up/down: select  A: play  Menu: back'},
-    ja={playing='ライブ',connecting='接続中',buffering='読込中',waiting='待機中',idle='停止中',error='再生エラー',news='ニュース',music='音楽',traffic='交通',finance='経済',custom='カスタム',volume='音量',hint='左右: 選局  上下: 音量  Menu: 一覧',list='上下: 選択  A: 再生  Menu: 戻る'}
+    ['zh-CN']={playing='直播',connecting='连接中',buffering='缓冲中',waiting='等待服务',idle='已停止',error='播放失败',culture='文艺',sport='体育',news='新闻',music='音乐',traffic='交通',finance='财经',custom='自定义',volume='音量',hint='左右切台  上下音量  Menu列表',cn='中国',us='美国',eu='欧洲',list='左右地区  上下选台  A播放'},
+    ['zh-TW']={playing='直播',connecting='連線中',buffering='緩衝中',waiting='等待服務',idle='已停止',error='播放失敗',culture='文藝',sport='體育',news='新聞',music='音樂',traffic='交通',finance='財經',custom='自訂',volume='音量',hint='左右切台  上下音量  Menu列表',cn='中國',us='美國',eu='歐洲',list='左右地區  上下選台  A播放'},
+    en={playing='Live',connecting='Connecting',buffering='Buffering',waiting='Waiting',idle='Stopped',error='Playback error',culture='Culture',sport='Sports',news='News',music='Music',traffic='Traffic',finance='Finance',custom='Custom',volume='Volume',hint='L/R: station  Up/down: volume',cn='China',us='USA',eu='Europe',list='L/R region  U/D tune  A play'},
+    ja={playing='ライブ',connecting='接続中',buffering='読込中',waiting='待機中',idle='停止中',error='再生エラー',culture='文化',sport='スポーツ',news='ニュース',music='音楽',traffic='交通',finance='経済',custom='カスタム',volume='音量',hint='左右: 選局  上下: 音量  Menu: 一覧',cn='中国',us='米国',eu='欧州',list='左右地域 上下選局 A再生'}
   }
   U.clock_text='--:--'
   local function clock()
@@ -78,7 +78,7 @@ return function(A)
     if U.status_color~=color then lv_obj_set_style_bg_color(U.dot,color,part);lv_obj_set_style_text_color(U.labels.status,color,part);U.status_color=color end
     text('volumeLabel',w.volume);text('volume',A.volume..'%')
     if U.last_volume~=A.volume then lv_obj_set_width(U.volume,math.floor(A.volume*2.88));U.last_volume=A.volume end
-    text('hint',A.list_open and w.list or w.hint);clock()
+    text('hint',A.list_open and ((w[A.stations[A.cursor].region] or w.custom)..'  '..w.list) or w.hint);clock()
     if U.list_open~=A.list_open then
       if A.list_open then lv_obj_clear_flag(U.list,LV_OBJ_FLAG_HIDDEN) else lv_obj_add_flag(U.list,LV_OBJ_FLAG_HIDDEN) end
       U.list_open=A.list_open

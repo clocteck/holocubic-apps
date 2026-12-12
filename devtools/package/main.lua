@@ -1122,7 +1122,7 @@ APP.HTML = [==[
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cubic DevTools</title>
+<title>文件管理</title>
 <style>
 :root{
   color-scheme:light;
@@ -1421,14 +1421,14 @@ h1{margin:0;font-size:26px;line-height:1.1;letter-spacing:0}
 <main class="app">
   <section class="topbar">
     <div>
-      <h1>Cubic DevTools</h1>
+      <h1>文件管理</h1>
       <div class="sub">文件管理 + DevRun 代码运行器。编辑器只写入 <strong>__RUN_APP_ID__</strong>，不会修改已有 app 源码。</div>
     </div>
     <div class="pills top-actions">
       <span class="pill" id="badgeVersion">--</span>
       <span class="pill" id="badgeDir">/sd</span>
       <span class="pill" id="badgeRun">DevRun</span>
-      <button id="btnReload" type="button" class="secondary" title="重启 DevTools 服务并读取 SD 卡上的新版 main.lua">应用更新</button>
+      <button id="btnReload" type="button" class="secondary" title="重启文件管理服务并读取 SD 卡上的新版 main.lua">应用更新</button>
     </div>
   </section>
 
@@ -1778,7 +1778,7 @@ async function reloadDevTools(){
   const previousGeneration = Number(serverInfo.generation || 0);
   const previousStartedAt = Number(serverInfo.started_at || 0);
   button.disabled = true;
-  showStatus("正在应用 DevTools 更新...", false);
+  showStatus("正在应用文件管理更新...", false);
   try{
     const accepted = await parseJson(await fetch(apiUrl("/api/reload"), {method:"POST"}));
     const deadline = Date.now() + 12000;
@@ -1791,14 +1791,14 @@ async function reloadDevTools(){
         const startedAtChanged = Number(info.started_at || 0) !== previousStartedAt;
         const versionChanged = String(info.version || "") !== previousVersion;
         if(generationChanged || startedAtChanged || versionChanged){
-          showStatus("DevTools 已更新，正在载入新页面...", false);
+          showStatus("文件管理已更新，正在载入新页面...", false);
           window.location.reload();
           return;
         }
       }catch(_){}
       await new Promise(resolve => window.setTimeout(resolve, 350));
     }
-    throw new Error("等待 DevTools 更新超时；若服务无法访问，请重启设备恢复");
+    throw new Error("等待文件管理更新超时；若服务无法访问，请重启设备恢复");
   }finally{
     button.disabled = false;
   }

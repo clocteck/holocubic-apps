@@ -29,7 +29,7 @@ else A.error='Cannot read shared settings; using safe volume 25' end
 A.volume=master_volume.value;A.default_volume=A.volume
 local Storage=dofile(DIR..'/storage.lua').new(file,JSON)
 local catalog=Storage.load('stations')
-A.stations=(catalog and catalog.stations) or dofile(DIR..'/stations.lua')
+A.stations=dofile(DIR..'/catalog.lua')(catalog,dofile(DIR..'/stations.lua'))
 local saved=Storage.load('config') or {}
 A.storage_error=Storage.error()
 for i,s in ipairs(A.stations) do if s.id==saved.station_id then A.index=i end end
@@ -158,6 +158,21 @@ play=function(index,save)
   return true
 end
 function A.set_volume(value) return master_volume.set(clamp(value)) end
+local function step_region(delta)
+  local region=A.stations[A.cursor].region
+  local i=A.cursor
+  for _=1,#A.stations do
+    i=(i-1+delta)%#A.stations+1
+    if A.stations[i].region~=region then
+      while i>1 and A.stations[i-1].region==A.stations[i].region do i=i-1 end
+      A.cursor=i
+      return
+    end
+  end
+end
+local function tune(delta)
+  if A.list_open then step_region(delta) else A.next(delta) end
+end
 function A.next(delta) A.list_open=false;return play(A.index+delta,true) end
 function A.toggle() if A.status=='idle' or A.status=='error' then return play(A.index,true) else A.want_play=false;halt();return true end end
 function A.exit() if not A.running then return end;master_volume.stop();halt();A.running=false;for _,t in pairs(A.timers) do pcall(function()t:unregister()end) end;if key then key.off() end;if controller and controller.on then controller.on('ble-main',nil) end;if A.ui then A.ui.close() end;if app then app.exit() end end
@@ -201,9 +216,9 @@ local function api(req)
         if #name<1 or #name>120 or #url>2048 or not url:match('^https?://[^%s]+$') or url:find('[%c]') then return response({ok=false,error='Invalid name or HTTP(S) URL'},'400 Bad Request') end
         if not found and #list>=2000 then return response({ok=false,error='2000 station limit'},'400 Bad Request') end
         local codec=d.codec or 'auto';if not ({auto=true,mp3=true,aac=true,flac=true,hls=true,ts=true})[codec] then return response({ok=false,error='Invalid codec'},'400 Bad Request') end
-        list[found or (#list+1)]={id=id and found and id or maxid+1,name=name,url=url,codec=codec,group='custom'}
+        list[found or (#list+1)]={id=id and found and id or maxid+1,name=name,url=url,codec=codec,group='custom',region=found and list[found].region or 'custom'}
       end
-      local ok,err=Storage.save('stations',{stations=list});A.storage_error=Storage.error();if not ok then return response({ok=false,error=err},'500 Internal Server Error') end
+      local ok,err=Storage.save('stations',{stations=list,catalog_version=2});A.storage_error=Storage.error();if not ok then return response({ok=false,error=err},'500 Internal Server Error') end
       local current=A.stations[A.index].id;A.stations=list;A.index=1;for i,s in ipairs(list) do if s.id==current then A.index=i end end;A.cursor=A.index
       if id==current then if d.remove then halt() elseif A.status~='idle' then play(A.index,false) end end
       return response({ok=true})
@@ -220,8 +235,8 @@ for _,method in ipairs({httpd.GET,httpd.POST}) do httpd.dynamic(method,base..'/a
 A.ui=dofile(DIR..'/ui.lua')(A)
 local function key_action(code)
   if code==key.HOME then A.exit()
-  elseif code==key.LEFT then A.next(-1)
-  elseif code==key.RIGHT then A.next(1)
+  elseif code==key.LEFT then tune(-1)
+  elseif code==key.RIGHT then tune(1)
   elseif code==key.UP then if A.list_open then A.cursor=(A.cursor-2)%#A.stations+1 else A.set_volume(A.volume+5) end
   elseif code==key.DOWN then if A.list_open then A.cursor=A.cursor%#A.stations+1 else A.set_volume(A.volume-5) end end
 end
@@ -233,7 +248,7 @@ A.timers.input=tmr.create();A.timers.input:alarm(40,tmr.ALARM_AUTO,function()
   local pad=controller.state('ble-main') or {};local b=tonumber(pad.buttons) or 0;local pressed=b&(~last_buttons);last_buttons=b
   if pressed&(4096|32768)~=0 then A.exit();return end
   if pressed&8192~=0 then A.list_open=not A.list_open;A.cursor=A.index end
-  if pressed&4~=0 then A.next(-1) elseif pressed&8~=0 then A.next(1) end
+  if pressed&4~=0 then tune(-1) elseif pressed&8~=0 then tune(1) end
   if pressed&16~=0 then if A.list_open then A.list_open=false;play(A.cursor,true) else A.toggle() end end
   local function trigger(v,old)if v==true then return true end;v=tonumber(v) or 0;return v>=(old and 8000 or 16000) or v==1 end
   local nl,nr=trigger(pad.lt or pad.l2,lt),trigger(pad.rt or pad.r2,rt)
