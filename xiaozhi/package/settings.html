@@ -59,7 +59,7 @@ footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:
 <p><small data-t="strict">End the conversation before changing these settings.</small></p><div class="actions"><button id="savePreferences" class="primary" data-t="save">Save</button></div>
 </section>
 <section class="card" data-form="ui"><h2 data-t="appearance">Appearance & background</h2>
-<label><span data-t="appStyle">App style</span><select id="appStyle"></select></label>
+<label id="appStyleRow"><span data-t="appStyle">App style</span><select id="appStyle"></select></label>
 <div id="serviceOptions"><label class="check"><input id="enabled" type="checkbox"><span data-t="background">Background wake enabled</span></label>
 <details style="margin-top:18px"><summary><strong data-t="backgroundDetails">Background display & idle settings</strong></summary><label><span data-t="mode">Wake presentation</span><select id="mode"><option value="floating" data-t="floating">Floating</option><option value="app" data-t="foreground">Open App</option></select></label>
 <label><span data-t="floatStyle">Floating style</span><select id="floatStyle"></select></label><label><span data-t="character">Character</span><select id="character"></select></label>
@@ -112,8 +112,13 @@ if(!loaded){if(!dirty.has('preferences')){q('#language').value=state.language||'
 if(!dirty.has('server')){q('#ota').value=state.ota_url||'';q('#ws').value=state.url||'';q('#version').value=state.version||1}
 if(!dirty.has('identity')){
 options('#identities',state.identities,state.device_mac);q('#identityName').value=(state.identities||[]).find(v=>v.active)?.name||'';}
-if(!dirty.has('ui')){const u=state.ui_options||{};options('#appStyle',u.app_styles||['subtitle','wechat'],state.app_ui_type);options('#floatStyle',u.service_styles||['window','subtitle','wechat','assistant'],state.service_ui_type);options('#character',u.characters||['xiaozhi_chibi'],state.service_ui_character);
-q('#serviceOptions').hidden=!state.service_mode;q('#enabled').checked=state.wake_service_enabled;q('#mode').value=state.service_ui_mode||'floating';q('#mode option[value=app]').disabled=!state.app_installed;q('#timeout').value=state.session_idle_timeout_sec||20;
+if(!dirty.has('ui')){
+const u=state.ui_options||{};
+const serviceOnly=state.service_mode&&!state.app_installed;
+q('#appStyleRow').hidden=serviceOnly;
+if(!serviceOnly)options('#appStyle',u.app_styles||['subtitle','wechat'],state.app_ui_type);
+options('#floatStyle',u.service_styles||['window','subtitle','wechat','assistant'],state.service_ui_type);options('#character',u.characters||['xiaozhi_chibi'],state.service_ui_character);
+q('#serviceOptions').hidden=!state.service_mode;q('#enabled').checked=state.wake_service_enabled;q('#mode').value=serviceOnly?'floating':state.service_ui_mode||'floating';q('#mode option[value=app]').disabled=serviceOnly;q('#timeout').value=state.session_idle_timeout_sec||20;
 q('#deny').replaceChildren();(state.deny_app_options||[]).forEach(v=>{let label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.value=v.id;c.checked=!!(state.deny_apps||{})[v.id];label.append(c,document.createTextNode(' '+(v.name||v.id)));q('#deny').append(label)});}loaded=true}}
 catch(e){q('#status').textContent=tr('offline');q('#modeBadge').dataset.error='true'}finally{refreshing=false}}
 q('#savePreferences').onclick=()=>action('preferences',{language:q('#language').value,wake_id:q('#wake').value});
@@ -122,7 +127,7 @@ q('#pair').onclick=()=>{if(confirm(tr('confirmPair')))action('repair',{new_ident
 q('#selectIdentity').onclick=()=>action('identity',{action:'select',value:q('#identities').value});q('#deleteIdentity').onclick=()=>{if(confirm(tr('confirmDelete')))action('identity',{action:'delete',value:q('#identities').value})};q('#renameIdentity').onclick=()=>action('identity',{action:'rename',value:q('#identityName').value});
 q('#saveServer').onclick=()=>action('server',{ota_url:q('#ota').value,url:q('#ws').value,token:q('#token').value,keep_token:!q('#clearToken').checked&&!q('#token').value,version:+q('#version').value});
 q('#enabled').onchange=()=>action('wake',{enabled:q('#enabled').checked});
-q('#saveUi').onclick=()=>{let deny={};q('#deny').querySelectorAll('input:checked').forEach(e=>deny[e.value]=true);action('ui',{app_ui_type:q('#appStyle').value,service_ui_mode:q('#mode').value,service_ui_type:q('#floatStyle').value,service_ui_character:q('#character').value,deny_apps:deny,session_idle_timeout_sec:+q('#timeout').value})};
+q('#saveUi').onclick=()=>{let deny={};q('#deny').querySelectorAll('input:checked').forEach(e=>deny[e.value]=true);action('ui',{app_ui_type:q('#appStyleRow').hidden?undefined:q('#appStyle').value,service_ui_mode:q('#mode').value,service_ui_type:q('#floatStyle').value,service_ui_character:q('#character').value,deny_apps:deny,session_idle_timeout_sec:+q('#timeout').value})};
 q('#volume').oninput=()=>q('#volumeValue').textContent=q('#volume').value;
 q('#startChat').onclick=()=>action('control',{action:'wake'});
 q('#stopChat').onclick=()=>action('control',{action:'stop'});

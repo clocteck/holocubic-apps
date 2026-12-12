@@ -2,6 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const path=require('node:path');
 const root=path.resolve(__dirname,'../../..');
+async function run(){
 for(const app of ['xiaozhi','xiaozhi-service']){
   const html=fs.readFileSync(path.join(root,app,'package/settings.html'),'utf8');
   assert.match(html,/<header>[\s\S]*<a class="home-button" id="backHome" href="\/" data-t="backHome">/);
@@ -45,5 +46,36 @@ for(const app of ['xiaozhi','xiaozhi-service']){
     assert.equal(home.textContent,back);
     assert.equal(get('#appStyle').value,'wechat');
   }
-  console.log(app+': localized style labels / stable IDs / live language changes / home URL PASS');
+  // An empty Lua list arrives as {} when the foreground app is absent.
+  context.snapshot={ok:true,state:'idle',resolved_language:'zh-CN',service_mode:true,
+    app_installed:false,app_ui_type:'subtitle',wake_service_enabled:true,
+    ui_options:{app_styles:{},service_styles:['assistant','window'],characters:['xiaozhi_chibi']},
+    service_ui_mode:'app',service_ui_type:'window',service_ui_character:'xiaozhi_chibi',
+    session_idle_timeout_sec:30,identities:[],deny_app_options:[]};
+  await vm.runInContext("dirty.clear();api=async()=>snapshot;refresh()",context);
+  assert.equal(get('#modeBadge').dataset.error,'false');
+  assert.equal(get('#appStyleRow').hidden,true);
+  assert.equal(get('#mode option[value=app]').disabled,true);
+  assert.equal(get('#mode').value,'floating');
+  assert.equal(get('#enabled').checked,true);
+  assert.equal(get('#timeout').value,30);
+  assert.deepEqual(get('#floatStyle').children.map(e=>e.value),['assistant','window']);
+  assert.equal(get('#character').children[0].value,'xiaozhi_chibi');
+  get('#deny').querySelectorAll=()=>[];
+  vm.runInContext("action=(path,body)=>{globalThis.saved=JSON.stringify(body)}",context);
+  get('#floatStyle').value='assistant';
+  get('#saveUi').onclick();
+  const saved=JSON.parse(context.saved);
+  assert.equal(saved.service_ui_type,'assistant');
+  assert.equal(saved.service_ui_mode,'floating');
+  assert.equal('app_ui_type' in saved,false);
+  context.snapshot.service_mode=false;
+  context.snapshot.ui_options.app_styles=['subtitle','wechat'];
+  await vm.runInContext('loaded=false;refresh()',context);
+  assert.equal(get('#appStyleRow').hidden,false);
+  assert.equal(get('#appStyle').value,'subtitle');
+  console.log(app+': localized style labels / stable IDs / service-only load and save / live language changes / home URL PASS');
 }
+
+}
+run().catch(err=>{console.error(err);process.exitCode=1});
