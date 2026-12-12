@@ -342,7 +342,7 @@ function M.new(cfg)
     if self.code ~= "" then
       emit("code", {
         code = self.code,
-        message = activation.message or T("在后台添加设备输入验证码"),
+        message = T("在 xiaozhi.me 官网中输入配对码。"),
       })
     elseif self.challenge ~= "" then
       emit("code", {

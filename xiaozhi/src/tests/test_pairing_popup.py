@@ -58,11 +58,11 @@ def make_vm(language="en"):
 
 
 for language, title, hint in (
-    ("en", "Pairing code: 057855", "Enter in xiaozhi.me"),
-    ("zh-CN", "配对码：057855", "请在 xiaozhi.me 输入"),
-    ("zh-TW", "配對碼：057855", "請在 xiaozhi.me 輸入"),
-    ("de", "Kopplungscode: 057855", "Auf xiaozhi.me eingeben"),
-    ("ja", "ペアリングコード：057855", "xiaozhi.me で入力"),
+    ("en", "Pairing code: 057855", "Enter the code at xiaozhi.me."),
+    ("zh-CN", "配对码：057855", "在 xiaozhi.me 官网中输入配对码。"),
+    ("zh-TW", "配對碼：057855", "在 xiaozhi.me 官網中輸入配對碼。"),
+    ("de", "Kopplungscode: 057855", "Code auf xiaozhi.me eingeben."),
+    ("ja", "ペアリングコード：057855", "xiaozhi.me でコードを入力"),
 ):
     for style in ("window", "subtitle", "wechat", "assistant"):
         vm = make_vm(language)
@@ -157,7 +157,7 @@ vm.execute("""
   emit_activation('code',{code='057855',message='old long server instruction'})
   assert(shows==1)
   local snapshot=runtime:ui_snapshot()
-  assert(snapshot.text=='Pairing code: 057855\\nEnter in xiaozhi.me')
+  assert(snapshot.text=='Pairing code: 057855\\nEnter the code at xiaozhi.me.')
   assert(snapshot.pairing_code=='057855')
   for _=1,20 do
     emit_activation('pending',{code='057855'})
@@ -169,7 +169,7 @@ vm.execute("""
   assert(runtime:ui_control('dismiss'));assert(runtime.ui.pairing.canvas==nil)
   emit_activation('code',{code='012345'});emit_activation('pending',{code='012345'})
   assert(shows==1)
-  assert(runtime:ui_snapshot().text=='Pairing code: 012345\\nEnter in xiaozhi.me')
+  assert(runtime:ui_snapshot().text=='Pairing code: 012345\\nEnter the code at xiaozhi.me.')
   emit_activation('failed','activation timeout');advance(1000)
   assert(shows==1 and runtime.activation_message=='activation timeout')
   -- Explicit user requests remain usable even after the automatic reminder.

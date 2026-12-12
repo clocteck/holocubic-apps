@@ -12,9 +12,11 @@ for(const app of ['xiaozhi','xiaozhi-service']){
   const elements=new Map();
   const get=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id)};
   const home=get('#backHome');home.dataset.t='backHome';home.textContent='Back to home';
+  const hint=element();hint.dataset.t='pairHint';
+  hint.textContent=html.match(/data-t="pairHint">([^<]+)/)[1];
   const document={documentElement:{},hidden:false,querySelector:get,createElement:element,
     addEventListener(){},querySelectorAll(selector){
-      if(selector==='[data-t]')return [home];
+      if(selector==='[data-t]')return [home,hint];
       if(selector==='option[data-style-id]')return [...elements.values()].flatMap(e=>e.children).filter(e=>e.dataset.styleId);
       return [];
     }};
@@ -27,11 +29,13 @@ for(const app of ['xiaozhi','xiaozhi-service']){
   vm.runInContext("lang='zh-CN';options('#appStyle',['subtitle','wechat','custom-theme'],'wechat');options('#floatStyle',['window','subtitle','wechat','assistant'],'window');translate()",context);
   assert.deepEqual(get('#appStyle').children.map(e=>e.textContent),['字幕模式','聊天气泡','custom-theme']);
   assert.deepEqual(get('#appStyle').children.map(e=>e.value),['subtitle','wechat','custom-theme']);
+  assert.equal(hint.textContent,'在 xiaozhi.me 官网中输入配对码。');
   assert.equal(home.textContent,'返回主页');
   assert.deepEqual(get('#floatStyle').children.map(e=>e.textContent),['悬浮窗口','字幕模式','聊天气泡','角色助手']);
   assert.match(html,/<strong data-t="backgroundDetails">/);
   vm.runInContext("dirty.add('ui');lang='en';translate()",context);
   assert.deepEqual(get('#appStyle').children.map(e=>e.textContent),['Subtitles','Chat bubbles','custom-theme']);
+  assert.equal(hint.textContent,'Enter the code at xiaozhi.me.');
   assert.equal(get('#appStyle').value,'wechat','translation must preserve unsaved selection');
   assert.equal(get('#floatStyle').value,'window');
   assert.equal(home.textContent,'Back to home');

@@ -25,8 +25,9 @@ function M.new(cfg)
       self.canvas = service_ui.acquire(20, 152, 280, 80)
       if not self.canvas then return false end
       if type(lv_font_load) == "function" then
-        local ok, font = pcall(lv_font_load, (cfg.SERVICE_DIR or cfg.APP_DIR)
-          .. "/assets/fonts/xiaozhi_common3500_16.bin")
+        local path = I18n.locale(cfg) == "zh-CN" and cfg.TEXT_FONT_PATH or (cfg.SERVICE_DIR or cfg.APP_DIR)
+          .. "/assets/fonts/xiaozhi_common3500_16.bin"
+        local ok, font = pcall(lv_font_load, path)
         if ok and type(font) == "number" and font > 0 then self.font = font end
       end
     end

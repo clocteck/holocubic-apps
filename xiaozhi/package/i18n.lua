@@ -23,11 +23,11 @@ function M.locale(cfg)
   return normalize(lang)
 end
 local en = {
-  ["配对码："]="Pairing code: ", ["请在 xiaozhi.me 输入"]="Enter in xiaozhi.me",
+  ["配对码："]="Pairing code: ", ["在 xiaozhi.me 官网中输入配对码。"]="Enter the code at xiaozhi.me.",
   ["配对等待超时，后台继续重试"]="Pairing wait timed out; retrying in the background",
   ["未配置 ota.url"]="OTA URL not configured", ["等待设备 MAC"]="Waiting for device identity", ["正在读取设备 MAC"]="Reading device identity",
   ["检查 OTA"]="Checking OTA", ["正在向小智服务端申请验证码"]="Requesting pairing code", ["验证码 "]="Pairing code ",
-  ["后台添加设备输入验证码 "]="Enter this code in the console: ", ["等待绑定"]="Waiting for pairing", ["等待后台设备绑定"]="Waiting for device pairing",
+  ["等待绑定"]="Waiting for pairing", ["等待后台设备绑定"]="Waiting for device pairing",
   ["绑定成功"]="Paired", ["绑定成功，正在读取服务配置"]="Paired; loading server configuration", ["小智已就绪"]="Ready", ["激活失败"]="Pairing failed",
   ["配置"]="Configuration", ["存储接口不可用"]="Storage API unavailable", ["保存失败"]="Save failed", ["主应用 UI 类型无效"]="Invalid app style",
   ["主应用 UI 文件不存在"]="App style is not installed", ["音量值无效"]="Invalid volume", ["OTA 地址必须以 http:// 或 https:// 开头"]="OTA URL must start with http:// or https://",
@@ -41,7 +41,7 @@ local en = {
   ["自动休眠时间仅支持 10、20、30 或 60 秒"]="Idle timeout must be 10, 20, 30 or 60 seconds", ["未安装小智前台 App，不能选择打开 App"]="XiaoZhi frontend is not installed",
   ["后台 UI 类型无效"]="Invalid floating style", ["悬浮角色文件不存在"]="Character is not installed", ["UI 配置已保存，已立即生效"]="UI settings applied",
   ["设备身份已修改，正在重新获取配对码"]="Identity changed; requesting pairing code", ["设备身份已修改，正在重启服务"]="Identity changed; restarting",
-  ["在后台添加设备输入验证码"]="Enter the pairing code in the console",
+
   ["小智待命中"]="Ready", ["验证码"]="Pairing code", ["正在启动"]="Starting",
   ["正在连接服务"]="Connecting", ["正在连接"]="Connecting", ["我在听"]="Listening",
   ["小智正在回答"]="Speaking", ["启动失败"]="Startup failed", ["发生错误"]="Error", ["音频处理失败"]="Audio processing failed",
@@ -57,9 +57,9 @@ local en = {
   ["玩"]="Fun", ["云"]="Cloud", ["链"]="Link",
 }
 local extra = {
-  ["zh-TW"]={ ["Pairing code"]="配對碼", ["Starting"]="啟動中", ["Connecting"]="連線中", ["Listening"]="聆聽中", ["Speaking"]="回答中", ["Ready"]="待命", ["Error"]="錯誤", ["Startup failed"]="啟動失敗", ["Wi-Fi setup"]="網路設定", ["Pairing"]="配對中", ["Updating"]="更新中", ["Initializing"]="初始化中", ["Chat bubbles"]="聊天氣泡", ["Subtitles"]="字幕", ["Audio test"]="音訊測試", ["Connection failed"]="連線失敗", ["Server not configured"]="尚未設定伺服器", ["Wake model missing"]="缺少喚醒模型", ["Waiting for XiaoZhi Service"]="等待小智服務" },
-  de={ ["Pairing code"]="Kopplungscode", ["Starting"]="Starten", ["Connecting"]="Verbinden", ["Listening"]="Zuhören", ["Speaking"]="Antwort", ["Ready"]="Bereit", ["Error"]="Fehler", ["Startup failed"]="Start fehlgeschlagen", ["Wi-Fi setup"]="WLAN einrichten", ["Pairing"]="Koppeln", ["Updating"]="Aktualisieren", ["Initializing"]="Initialisieren", ["Chat bubbles"]="Chatblasen", ["Subtitles"]="Untertitel", ["Audio test"]="Audiotest" },
-  ja={ ["Pairing code"]="ペアリングコード", ["Starting"]="起動中", ["Connecting"]="接続中", ["Listening"]="聞いています", ["Speaking"]="回答中", ["Ready"]="待機", ["Error"]="エラー", ["Startup failed"]="起動失敗", ["Wi-Fi setup"]="Wi-Fi設定", ["Pairing"]="ペアリング中", ["Updating"]="更新中", ["Initializing"]="初期化中", ["Chat bubbles"]="チャット", ["Subtitles"]="字幕", ["Audio test"]="音声テスト" },
+  ["zh-TW"]={ ["Enter the code at xiaozhi.me."]="在 xiaozhi.me 官網中輸入配對碼。", ["Pairing code"]="配對碼", ["Starting"]="啟動中", ["Connecting"]="連線中", ["Listening"]="聆聽中", ["Speaking"]="回答中", ["Ready"]="待命", ["Error"]="錯誤", ["Startup failed"]="啟動失敗", ["Wi-Fi setup"]="網路設定", ["Pairing"]="配對中", ["Updating"]="更新中", ["Initializing"]="初始化中", ["Chat bubbles"]="聊天氣泡", ["Subtitles"]="字幕", ["Audio test"]="音訊測試", ["Connection failed"]="連線失敗", ["Server not configured"]="尚未設定伺服器", ["Wake model missing"]="缺少喚醒模型", ["Waiting for XiaoZhi Service"]="等待小智服務" },
+  de={ ["Enter the code at xiaozhi.me."]="Code auf xiaozhi.me eingeben.", ["Pairing code"]="Kopplungscode", ["Starting"]="Starten", ["Connecting"]="Verbinden", ["Listening"]="Zuhören", ["Speaking"]="Antwort", ["Ready"]="Bereit", ["Error"]="Fehler", ["Startup failed"]="Start fehlgeschlagen", ["Wi-Fi setup"]="WLAN einrichten", ["Pairing"]="Koppeln", ["Updating"]="Aktualisieren", ["Initializing"]="Initialisieren", ["Chat bubbles"]="Chatblasen", ["Subtitles"]="Untertitel", ["Audio test"]="Audiotest" },
+  ja={ ["Enter the code at xiaozhi.me."]="xiaozhi.me でコードを入力", ["Pairing code"]="ペアリングコード", ["Starting"]="起動中", ["Connecting"]="接続中", ["Listening"]="聞いています", ["Speaking"]="回答中", ["Ready"]="待機", ["Error"]="エラー", ["Startup failed"]="起動失敗", ["Wi-Fi setup"]="Wi-Fi設定", ["Pairing"]="ペアリング中", ["Updating"]="更新中", ["Initializing"]="初期化中", ["Chat bubbles"]="チャット", ["Subtitles"]="字幕", ["Audio test"]="音声テスト" },
 }
 function M.translator(cfg)
   local lang = M.locale(cfg)
@@ -73,13 +73,13 @@ end
 function M.pairing_prompt(code, cfg)
   local T = M.translator(cfg)
   local labels = {
-    ["zh-TW"] = { "配對碼：", "請在 xiaozhi.me 輸入" },
-    de = { "Kopplungscode: ", "Auf xiaozhi.me eingeben" },
-    ja = { "ペアリングコード：", "xiaozhi.me で入力" },
+    ["zh-TW"] = "配對碼：",
+    de = "Kopplungscode: ",
+    ja = "ペアリングコード：",
   }
   local localized = labels[M.locale(cfg)]
-  local title = (localized and localized[1] or T("配对码：")) .. tostring(code or "")
-  local hint = localized and localized[2] or T("请在 xiaozhi.me 输入")
+  local title = (localized or T("配对码：")) .. tostring(code or "")
+  local hint = T("在 xiaozhi.me 官网中输入配对码。")
   return title, hint, title .. "\n" .. hint
 end
 return M
