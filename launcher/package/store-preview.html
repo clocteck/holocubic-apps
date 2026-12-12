@@ -677,10 +677,13 @@
 
     .app-tags{
       display:flex;
+      align-items:center;
       flex-wrap:wrap;
       gap:6px;
-      margin-bottom:17px;
+      margin-bottom:12px;
     }
+
+    .app-size{margin-left:auto;color:var(--muted);font-size:11px}
 
     .app-tag{
       padding:5px 8px;
@@ -692,33 +695,33 @@
     }
 
     .app-card-footer{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:12px;
       margin-top:auto;
-      padding-top:14px;
+      padding-top:12px;
       border-top:1px solid #eceef2;
     }
 
-    .app-meta{
-      min-width:0;
+    .app-versions{
+      display:flex;
+      flex-wrap:wrap;
+      align-items:baseline;
+      gap:4px 18px;
       color:var(--muted);
-      font-size:11px;
-      line-height:1.55;
-    }
-
-    .app-meta strong{
-      display:block;
-      overflow:hidden;
-      color:#424a57;
       font-size:12px;
-      font-weight:650;
-      text-overflow:ellipsis;
-      white-space:nowrap;
+      line-height:1.5;
     }
 
-    .app-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px;flex:0 0 auto}
+    .app-version{min-width:0;overflow-wrap:anywhere}
+    .app-version strong{
+      margin-left:5px;
+      color:#424a57;
+      font-weight:650;
+      font-variant-numeric:tabular-nums;
+    }
+
+    .app-version.newer strong{color:var(--official-deep)}
+    .market-app[data-scope="community"] .app-version.newer strong{color:var(--community-deep)}
+    .app-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px;margin-top:12px}
+    .app-actions [data-action="detail"]{margin-right:auto}
 
     .card-button{
       min-height:35px;
@@ -889,9 +892,9 @@
     }
 
     .cloud-detail-copy{min-width:0}
-    .cloud-detail-copy span{display:block;color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+    .cloud-detail-copy > span{display:block;color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
     .cloud-detail-copy h3{overflow:hidden;margin:4px 0 0;font-size:20px;line-height:1.2;text-overflow:ellipsis;white-space:nowrap}
-    .cloud-detail-copy p{overflow:hidden;margin:4px 0 0;color:var(--muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+    .cloud-detail-copy .app-versions{margin:6px 0 0}
     .cloud-detail-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}
     .cloud-detail-close{width:38px;min-width:38px;padding:0;font-size:22px;line-height:1}
 
@@ -975,6 +978,10 @@
       .cloud-detail-actions .cloud-detail-open{display:none}
     }
 
+    @media (max-width:640px){
+      .app-grid{grid-template-columns:1fr}
+    }
+
     @media (max-width:520px){
       .market-app{padding-bottom:34px}
       .market-top-actions .icon-button:first-of-type{display:none}
@@ -983,7 +990,6 @@
       .scope-copy span{max-width:190px}
       .hero-content h1{font-size:31px}
       .hero-content p{font-size:14px}
-      .app-grid{grid-template-columns:1fr}
       .app-card{min-height:250px}
       .catalog-filters{width:100%;display:grid;grid-template-columns:repeat(3,1fr)}
       .filter-button{padding:0 8px}
@@ -1111,7 +1117,7 @@
           <div class="cloud-detail-copy">
             <span>云端应用介绍</span>
             <h3 id="dialogTitle">应用详情</h3>
-            <p id="dialogPublisher">正在打开 info.html</p>
+            <p class="app-versions" id="dialogVersions"></p>
           </div>
           <div class="cloud-detail-actions">
             <a class="card-button cloud-detail-open" id="dialogOpenLink" href="#" target="_blank" rel="noopener noreferrer">新窗口打开</a>
@@ -1199,7 +1205,7 @@
       document.querySelectorAll(".filter-button").forEach((button)=>{button.textContent = filterLabels[button.dataset.filter] || button.textContent;});
       const warning = document.querySelector(".community-note div");
       warning.innerHTML = "<strong>" + escapeHtml(storeText("warningStrong")) + "</strong> " + escapeHtml(storeText("warningText"));
-      document.querySelector(".cloud-detail-copy span").textContent = storeText("cloudInfo");
+      document.querySelector(".cloud-detail-copy > span").textContent = storeText("cloudInfo");
       document.getElementById("dialogOpenLink").textContent = storeText("openNew");
     }
     const state = {
@@ -1312,31 +1318,32 @@
       const map = new Map();
       const installed = system && Array.isArray(system.installed_apps) ? system.installed_apps : [];
       installed.forEach((item)=>{
-        const id = String(item && item.id || "").trim();
+        const id = String(item && item.id || "").trim().toLowerCase();
         if(id){map.set(id,item);}
       });
-      if(!map.has("launcher")){
+      if(system && !map.has("launcher")){
         map.set("launcher",{id:"launcher",name:"Launcher",kind:"launcher",source:"builtin",version:"0.0.0"});
       }
       return map;
     }
 
-    function normalizeItem(raw,installed){
-      const id = String(raw && (raw.app_id || raw.id) || "").trim();
+    function normalizeItem(raw,installed,localOnly=false){
+      const id = String(raw && (raw.app_id || raw.id) || "").trim().toLowerCase();
       const scope = String(raw && raw.catalog_scope || "community").toLowerCase() === "official" ? "official" : "community";
       const kind = ["app","service","launcher"].includes(String(raw && raw.kind || "").toLowerCase()) ? String(raw.kind).toLowerCase() : "app";
       const category = Object.prototype.hasOwnProperty.call(categoryLabels,String(raw && raw.category || "").toLowerCase()) ? String(raw.category).toLowerCase() : "tool";
       const installedInfo = installed.get(id) || null;
       const name = localizedValue(raw,"name") || String(raw && raw.name || id || "App");
       const description = localizedValue(raw,"description") || (currentLanguage === "zh-CN" ? "暂无应用介绍。" : "No description available.");
-      const remoteVersion = String(raw && raw.version || "");
-      const installedVersion = String(installedInfo && (installedInfo.version || installedInfo.app_version) || "");
-      const metadata = state.installedMetadata.get(id + "@" + installedVersion) || {};
+      const remoteVersion = localOnly ? "" : String(raw && raw.version || "");
+      const deviceVersion = String(installedInfo && (installedInfo.version || installedInfo.app_version) || "");
+      const metadata = state.installedMetadata.get(id + "@" + deviceVersion) || {};
+      const installedVersion = deviceVersion || metadata.version || "";
       return {
         id,name,description,scope,kind,category,
         publisher:String(raw && raw.author || "").trim() || String(metadata.author || "").trim() || String(installedInfo && installedInfo.author || "").trim() || (scope === "official" ? storeText("officialPublisher") : storeText("communityPublisher")),
         verified:scope === "official",
-        version:remoteVersion || "--",
+        installedVersion,remoteVersion,localOnly,
         size:formatBytes(raw && raw.package_size),
         icon:initials(name),
         iconUrl:installedInfo && String(installedInfo.source || "").toLowerCase() === "sd" && state.cloudStatus !== "online" ? "/api/system/fs/file?path=" + encodeURIComponent("/sd/apps/" + id + "/main.png") : String(raw && raw.icon_url || ""),
@@ -1363,13 +1370,12 @@
           catalog_scope:String(source.catalog_scope || "community"),
           kind:String(source.kind || "app"),
           category:String(source.category || "tool"),
-          version:String(info.version || info.app_version || source.version || ""),
           package_size:Number(info && (info.package_size || info.size) || 0),
           icon_url:"/api/system/fs/file?path=" + encodeURIComponent("/sd/apps/" + id + "/main.png"),
           manifest_url:"",
           description_page_url:""
         });
-        items.push(normalizeItem(raw,installed));
+        items.push(normalizeItem(raw,installed,true));
       });
       return items;
     }
@@ -1380,6 +1386,10 @@
       const catalogItems = state.cloudStatus === "online" ? state.rawItems.map((item)=>normalizeItem(item,installed)).filter((item)=>item.id) : [];
       const catalogIds = new Set(catalogItems.map((item)=>item.id));
       state.apps = catalogItems.concat(localInstalledItems(installed,catalogIds));
+      if(state.selected){
+        const current = state.apps.find((item)=>item.id === state.selected.id);
+        if(current){document.getElementById("dialogVersions").innerHTML = versionMarkup(current);}
+      }
       state.apps.sort((a,b)=>{
         if(a.installed !== b.installed){return a.installed ? -1 : 1;}
         return a.name.localeCompare(b.name,currentLanguage,{numeric:true,sensitivity:"base"});
@@ -1480,6 +1490,30 @@
       return {label:storeText("install"),className:"card-button primary",disabled:false};
     }
 
+    const versionLabels = {
+      "zh-CN":{cloud:"云端",builtin:"固件内置"},
+      "zh-TW":{cloud:"雲端",builtin:"韌體內建"},
+      en:{cloud:"Cloud",builtin:"Built in"},
+      ja:{cloud:"クラウド",builtin:"本体内蔵"},
+      de:{cloud:"Cloud",builtin:"Integriert"}
+    };
+
+    function versionMarkup(app){
+      const labels = versionLabels[currentLanguage] || versionLabels.en;
+      function entry(label,value,newer=false){
+        return '<span class="app-version' + (newer ? ' newer' : '') + '">' + escapeHtml(label) +
+          '<strong>' + escapeHtml(value) + '</strong></span>';
+      }
+      function versionNumber(value){return value ? "v" + value.replace(/^v/i,"") : "—";}
+      let result = "";
+      if(app.installed){
+        const local = app.installedInfo.source === "builtin" ? labels.builtin : versionNumber(app.installedVersion);
+        result += entry(storeText("installed"),local);
+      }
+      if(!app.localOnly){result += entry(labels.cloud,versionNumber(app.remoteVersion),app.update);}
+      return result;
+    }
+
     function cardMarkup(app){
       const action = actionState(app);
       const removable = !!(app.id !== "launcher" && app.installedInfo && app.installedInfo.source === "sd");
@@ -1492,8 +1526,9 @@
         '<div class="app-card-title"><h3>' + escapeHtml(app.name) + '</h3><div class="publisher">' + publisherIcon(app.verified) + '<span>' + escapeHtml(app.publisher) + '</span></div></div>' +
         scopeBadge(app) + '</div>' +
         '<p class="app-description">' + escapeHtml(app.description) + '</p>' +
-        '<div class="app-tags">' + app.tags.map((tag)=>'<span class="app-tag">' + escapeHtml(tag) + '</span>').join("") + '</div>' +
-        '<div class="app-card-footer"><div class="app-meta"><strong>v' + escapeHtml(app.version) + '</strong><span>' + escapeHtml(app.size) + ' · ' + escapeHtml(kindLabel(app.kind)) + '</span></div>' +
+        '<div class="app-tags">' + app.tags.map((tag)=>'<span class="app-tag">' + escapeHtml(tag) + '</span>').join("") +
+        (app.size === "--" ? "" : '<span class="app-size">' + escapeHtml(app.size) + '</span>') + '</div>' +
+        '<div class="app-card-footer"><div class="app-versions">' + versionMarkup(app) + '</div>' +
         '<div class="app-actions"><button class="card-button" type="button" data-action="detail" data-app-id="' + escapeHtml(app.id) + '"' + (state.deviceStatus !== "online" ? ' disabled' : '') + '>' + escapeHtml(storeText("detail")) + '</button>' +
         uninstallButton + '<button class="' + action.className + '" type="button" data-action="install" data-app-id="' + escapeHtml(app.id) + '"' + (action.disabled ? " disabled" : "") + '>' + escapeHtml(action.label) + '</button></div></div></article>';
     }
@@ -1597,7 +1632,7 @@
     function syncJobs(system,announce){
       state.jobsById.clear();
       systemInstallJobs(system).forEach((job)=>{
-        const id = String(job && job.app_id || "").trim();
+        const id = String(job && job.app_id || "").trim().toLowerCase();
         const phase = String(job && job.phase || "").toLowerCase();
         const seq = Number(job && job.seq || 0);
         if(id){state.jobsById.set(id,job);}
@@ -1650,7 +1685,6 @@
         state.loadedOnce = true;
         updateNormalizedApps();
         syncJobs(system,announce);
-        if(state.selected){state.selected = state.apps.find((item)=>item.id === state.selected.id) || null;}
         render();
         void loadInstalledMetadata();
       }catch(err){
@@ -1732,9 +1766,10 @@
       if(!app || state.deviceStatus !== "online"){return;}
       state.selected = app;
       const url = state.cloudStatus === "online" ? detailUrlWithLanguage(app.descriptionPageUrl) : "";
-      document.querySelector(".cloud-detail-copy span").textContent = storeText(url ? "cloudInfo" : "localInfo");
+      const storeName = storeText(app.scope === "official" ? "officialStore" : "communityStore");
+      document.querySelector(".cloud-detail-copy > span").textContent = storeName + " · " + storeText(url ? "cloudInfo" : "localInfo");
       document.getElementById("dialogTitle").textContent = app.name;
-      document.getElementById("dialogPublisher").textContent = (app.scope === "official" ? storeText("officialStore") : storeText("communityStore")) + " · v" + app.version;
+      document.getElementById("dialogVersions").innerHTML = versionMarkup(app);
       modal.classList.add("open");
       modal.setAttribute("aria-hidden","false");
       window.clearTimeout(detailLoadTimer);
