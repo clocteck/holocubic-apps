@@ -1,0 +1,13 @@
+name = Light Timer
+name_zh = 光景番茄钟
+name_zh_cn = 光景番茄钟
+name_en = Light Timer
+entry = main.lua
+kind = app
+icon = main.png
+category = clock
+catalog_scope = community
+author = 光景番茄钟项目组
+version = 0.4.3
+description = A growing dinosaur garden and seven illustrated focus timer scenes
+description_zh_cn = 花园显示当前时间。轻倾逗小恐龙，按 HOME 选择专注时长，完成后小恐龙会给奇果树浇水。
