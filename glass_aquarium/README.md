@@ -19,4 +19,8 @@
 
 ## 宣传图
 
-[小精灵鱼缸](promo/01-cover.png) · [伙伴进化](promo/02-evolution.png) · [投喂孵化](promo/03-hatching.png)
+<p>
+  <a href="promo/01-cover.png"><img src="promo/01-cover.png" width="32%" alt="小精灵鱼缸，HoloCubic 霓虹鱼缸产品效果图"></a>
+  <a href="promo/02-evolution.png"><img src="promo/02-evolution.png" width="32%" alt="伙伴进化，三位伙伴的三阶形态"></a>
+  <a href="promo/03-hatching.png"><img src="promo/03-hatching.png" width="32%" alt="投喂孵化，鱼卵孵化与十位伙伴图鉴"></a>
+</p>
