@@ -163,9 +163,9 @@ local function sample_watch_tilt()
     if now-lean_start>=TILT_HOLD then
       lean_start,lean_direction,lean_armed=nil,nil,false
       if direction>0 then
-        scenes:blow(game,now)
-      else
         feed()
+      else
+        scenes:blow(game,now)
       end
     end
   else

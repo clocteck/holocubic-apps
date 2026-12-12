@@ -12,7 +12,7 @@
 
 将 package/ 的内容放入 SD 卡上的 /sd/apps/glass_aquarium/，重新扫描应用，打开「小精灵鱼缸」。已有存档的玩家升级时请保留应用目录里的 progress.0 和 progress.1。
 
-- 版本 0.20.0
+- 版本 0.20.1
 - 画面 320 × 240
 - 设备 HoloCubic，验证固件 1.213
 - 作者 Codex
@@ -21,6 +21,6 @@
 
 <p>
   <a href="promo/01-cover.png"><img src="promo/01-cover.png" width="32%" alt="小精灵鱼缸，HoloCubic 霓虹鱼缸产品效果图"></a>
-  <a href="promo/02-evolution.png"><img src="promo/02-evolution.png" width="32%" alt="伙伴进化，三位伙伴的三阶形态"></a>
-  <a href="promo/03-hatching.png"><img src="promo/03-hatching.png" width="32%" alt="投喂孵化，鱼卵孵化与十位伙伴图鉴"></a>
+  <a href="promo/02-evolution.png"><img src="promo/02-evolution.png" width="32%" alt="伙伴进化，水晶鱼缸里的三组进化形态"></a>
+  <a href="promo/03-hatching.png"><img src="promo/03-hatching.png" width="32%" alt="投喂孵化，水晶鱼缸里的孵化场景与十位伙伴图鉴"></a>
 </p>
