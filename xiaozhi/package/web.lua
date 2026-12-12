@@ -90,7 +90,11 @@ function M.new(runtime, cfg)
     end
 
     local function repair(req)
-      local ok, result = runtime:repair_pairing(request_json(req).new_identity == true)
+      local doc = request_json(req)
+      if type(doc.new_identity) ~= "boolean" then
+        return json_response("400 Bad Request", {ok=false,error="invalid_pairing_request"})
+      end
+      local ok, result = runtime:repair_pairing(doc.new_identity, doc.mac)
       return json_response(ok and "202 Accepted" or "400 Bad Request", ok and {ok=true} or {error=result})
     end
     local function preferences(req)

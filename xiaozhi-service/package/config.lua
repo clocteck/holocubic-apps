@@ -78,7 +78,7 @@ M.ota = {
 }
 
 M.wake_service = {
-  enabled = false,
+  enabled = true,
   ui_mode = "floating",
   ui_type = "window",
   deny_apps = default_deny_apps(),

@@ -1,6 +1,9 @@
 /* TX-only playback. One worker owns decoder, PCM ring and I2S.
  * Capture is stopped before this worker exists; no microphone/reference DSP. */
-#define PB_QUEUE 64u
+/* Keep the old 63 native + 256 Lua frame burst budget in native storage.
+ * Common Opus packets fit inline. Larger slots grow only as needed. */
+#define PB_QUEUE 320u
+#define PB_INLINE 256u
 #define PB_PCM 8192u
 #define PB_BLOCK 128u
 #define PB_DMA_COUNT 4u
@@ -11,7 +14,8 @@ struct playback_state {
     volatile int running, stop, finished, drained;
     volatile uint32_t head, tail;
     uint16_t lens[PB_QUEUE];
-    uint8_t packets[PB_QUEUE][XZ_MAX_OPUS_BYTES];
+    uint8_t packets[PB_QUEUE][PB_INLINE];
+    uint8_t *large[PB_QUEUE];
     int16_t pcm[PB_PCM], decoded[PB_MAX_DECODE];
     int32_t tx[PB_BLOCK];
     uint32_t read_pos, write_pos;
@@ -53,7 +57,8 @@ static void playback_task(void *arg)
         while(ready<prebuffer && PB_PCM-ready>=PB_MAX_DECODE){
             uint32_t tail=p->tail;
             if(tail==__atomic_load_n(&p->head,__ATOMIC_ACQUIRE))break;
-            int count=opus_decode(inst->decoder,p->packets[tail],p->lens[tail],
+            const uint8_t *data=p->lens[tail]>PB_INLINE?p->large[tail]:p->packets[tail];
+            int count=opus_decode(inst->decoder,data,p->lens[tail],
                                   p->decoded,PB_MAX_DECODE,0);
             if(count<=0){pb_fail(p,"audio: Opus decode failed");goto done;}
             for(int i=0;i<count;i++)p->pcm[(p->write_pos++)&(PB_PCM-1)]=p->decoded[i];
@@ -111,6 +116,7 @@ static void stop_playback(xz_instance_t *inst)
     }
     if(p->stream && h->i2s.end(p->stream)!=MODULE_OK)
         pb_fail(p,"audio: playback I2S release failed");
+    for(unsigned i=0;i<PB_QUEUE;i++)free(p->large[i]);
     inst->playback=NULL;h->heap.free(p);
 }
 static int l_playback_start(lua_State *L)
@@ -144,20 +150,32 @@ static int l_playback_start(lua_State *L)
     }
     xz_set_error(inst,"");h->lua.pushboolean(L,1);return 1;
 }
+static const char *pb_enqueue(playback_state *p,const void *data,size_t len)
+{
+    if(!p)return "audio: playback is not started";
+    if(!__atomic_load_n(&p->running,__ATOMIC_ACQUIRE))
+        return p->error[0]?p->error:"audio: playback worker stopped";
+    if(__atomic_load_n(&p->finished,__ATOMIC_ACQUIRE))return "audio: packet after playback finish";
+    if(!len || len>XZ_MAX_OPUS_BYTES)return "audio: invalid Opus packet size";
+    uint32_t head=p->head,next=(head+1u)%PB_QUEUE;
+    if(next==__atomic_load_n(&p->tail,__ATOMIC_ACQUIRE))return "would_block";
+    uint8_t *dst=p->packets[head];
+    if(len>PB_INLINE){
+        if(!p->large[head])p->large[head]=malloc(XZ_MAX_OPUS_BYTES);
+        dst=p->large[head];
+        if(!dst)return "audio: packet allocation failed";
+    }
+    memcpy(dst,data,len);p->lens[head]=(uint16_t)len;
+    __atomic_store_n(&p->head,next,__ATOMIC_RELEASE);
+    return NULL;
+}
 static int l_playback_write(lua_State *L)
 {
     xz_instance_t *inst=instance_from_lua(L);const module_host_api_v2 *h=inst->host;
-    playback_state *p=inst->playback;size_t len=0;const char *data=h->lua.checklstring(L,1,&len);
-    if(!p)return push_error(L,h,"audio: playback is not started");
-    if(!__atomic_load_n(&p->running,__ATOMIC_ACQUIRE))
-        return push_error(L,h,p->error[0]?p->error:"audio: playback worker stopped");
-    if(__atomic_load_n(&p->finished,__ATOMIC_ACQUIRE))
-        return push_error(L,h,"audio: packet after playback finish");
-    if(!len || len>XZ_MAX_OPUS_BYTES)return push_error(L,h,"audio: invalid Opus packet size");
-    uint32_t head=p->head,next=(head+1u)%PB_QUEUE;
-    if(next==__atomic_load_n(&p->tail,__ATOMIC_ACQUIRE))return push_error(L,h,"would_block");
-    memcpy(p->packets[head],data,len);p->lens[head]=(uint16_t)len;
-    __atomic_store_n(&p->head,next,__ATOMIC_RELEASE);h->lua.pushboolean(L,1);return 1;
+    size_t len=0;const char *data=h->lua.checklstring(L,1,&len);
+    const char *err=pb_enqueue(inst->playback,data,len);
+    if(err)return push_error(L,h,err);
+    h->lua.pushboolean(L,1);return 1;
 }
 static int l_playback_finish(lua_State *L)
 {

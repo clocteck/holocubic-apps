@@ -20,6 +20,15 @@ for app in ("xiaozhi","xiaozhi-service"):
         for _,t in ipairs(timers)do if t.active then t.fn()end end
       end
       websocket={TEXT=1,BINARY=2}
+      function dofile()return {device_id=function()return 'device' end,client_id=function()return 'client' end}end
+      local opts
+      websocket.createClient=function()return {
+        config=function(_,o)opts=o end,on=function()end,connect=function()end,close=function()end
+      }end
+      local client=protocol.new({websocket={url='wss://example.invalid',task_stack=10240}})
+      assert(client:open_audio_channel())
+      assert(opts.task_stack_psram==true and opts.task_stack==10240)
+      client:close_audio_channel(false)
       local function connect(p)
         p.connected=true;p.opened=true
         p.ws={close=function()end,send=function(self,data,opcode)
@@ -60,6 +69,46 @@ for app in ("xiaozhi","xiaozhi-service"):
       assert(p:info().queued_messages==0)
     """)
     print(app + ": automatic protocol / ordered retry / deadlines / queue bounds: PASS")
+
+    # The same Host session carries JSON and native Opus. Only event tags cross Lua.
+    vm.execute(r"""
+      local config={websocket={version=3,url='wss://example.invalid',token='example'},AUDIO={}}
+      local host=protocol.new(config)
+      local allowed=false
+      local queue={{'connected'},{'text','{"type":"hello","transport":"websocket"}'},
+        {'text','{"type":"tts","state":"start"}'},{'audio'},
+        {'text','{"type":"tts","state":"stop"}'}}
+      local messages,stopped,uploads={},0,0
+      local voice={
+        ws_open=function(url,headers,v,timeout)
+          assert(url==config.websocket.url and v==3 and timeout==10000)
+          assert(headers:find('Authorization: Bearer example',1,true))
+          return true
+        end,
+        ws_poll=function(accept)
+          assert(accept==allowed)
+          local event=table.remove(queue,1)
+          if event then return table.unpack(event) end
+        end,
+        ws_send=function(text) messages[#messages+1]=text;return true end,
+        ws_capture=function()uploads=uploads+1;return 2 end,
+        ws_close=function()stopped=stopped+1 end}
+      host.audio={play_count=0,load_voice=function()return voice end}
+      host.accept_native_audio=function()return allowed end
+      host.can_upload=function()return not allowed end
+      host:on('tts_start',function()allowed=true end)
+      host:on('tts_stop',function()allowed=false end)
+      assert(host:open_audio_channel());tick(10)
+      assert(#messages==1 and messages[1]:find('hello') and host.opened)
+      assert(not allowed and host.audio.play_count==1)
+      assert(host.audio.upload_native()==2 and host.uploaded_packets==2)
+      allowed=true;assert(host.audio.upload_native()==0 and uploads==1)
+      queue={{'closed',1000}};tick(10)
+      assert(stopped==1 and not host.audio.upload_native and not host.ws)
+      assert(host:open_audio_channel());host:stop();tick(10)
+      assert(stopped==2 and not host.connected)
+    """)
+    print(app + ": Host WS control ordering, native audio handoff and close: PASS")
 
     # Exercise the real constructors and mode selector without hardware startup.
     vm = LuaRuntime(unpack_returned_tuples=True)

@@ -31,6 +31,11 @@ function M.bind(runtime)
       elseif ticks>=750 then cancel();audio:fail("playback drain timeout") end
     end)
   end
+  protocol.audio=audio
+  protocol.accept_native_audio=function()
+    return alive() and accept and not aborted and runtime.state.state=="speaking" and audio.playback_active
+  end
+  protocol.can_upload=function()return alive() and runtime.state.state=="listening" end
   local send=audio.on_send
   audio.on_send=function(packet)
     if not alive() or runtime.state.state~="listening" then return false,"upload outside listening phase" end

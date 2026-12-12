@@ -111,12 +111,23 @@ function M.identity_action(action, value)
     local mac = M.normalize_mac(value)
     if action == "create" then
       doc.identity_sequence = (tonumber(doc.identity_sequence) or 0) + 1
-      local base = (hardware_mac() or "02:00:00:00:00:01"):gsub(":", "")
-      local seed = (tonumber(base:sub(-8), 16) + doc.identity_sequence * 104729 + (millis and millis() or 0)) % 4294967296
-      repeat
-        seed = (seed * 1664525 + 1013904223) % 4294967296
-        mac = "02:" .. base:sub(3, 4) .. ":" .. string.format("%08x", seed):gsub("(..)", "%1:"):sub(1, -2)
-      until mac ~= (doc.identity and doc.identity.mac) and not (doc.identities or {})[mac]
+      local active = doc.identity and doc.identity.mac
+      local function in_use(id)
+        return id == active or (doc.identities or {})[id] ~= nil
+      end
+      if value ~= nil then
+        if not mac or tonumber(mac:sub(1, 2), 16) % 4 ~= 2 then return false, "invalid_mac" end
+        if in_use(mac) or mac == hardware_mac() then return false, "identity_exists" end
+      else
+        -- Older callers supply no browser entropy. Never format a 32-bit
+        -- unsigned seed as a signed Lua integer on ESP32.
+        local hw = hardware_mac()
+        repeat
+          mac = string.format("%02x:%02x:%02x:%02x:%02x:%02x",
+            math.random(0, 63) * 4 + 2, math.random(0, 255), math.random(0, 255),
+            math.random(0, 255), math.random(0, 255), math.random(0, 255))
+        until not in_use(mac) and mac ~= hw
+      end
     elseif action == "rename" then
       if not doc.identity then return false, "identity_missing" end
       local name = tostring(value or ""):sub(1, 64)
@@ -138,8 +149,12 @@ function M.identity_action(action, value)
     else
       doc.identity = { mac = mac, name = "Device " .. tostring(doc.identity_sequence or mac), virtual = true }
       doc.websocket = { url = "", token = "", version = 1 }
-      doc.ota = doc.ota or { url = "https://api.tenclass.net/xiaozhi/ota/" }
-      doc.ota.enabled, doc.ota.force = true, false
+      -- The archived identity owns its OTA settings, including the force flag.
+      local ota = {}
+      for k, v in pairs(doc.ota or {}) do ota[k] = v end
+      ota.url = ota.url or "https://api.tenclass.net/xiaozhi/ota/"
+      ota.enabled, ota.force = true, false
+      doc.ota = ota
     end
   end)
 end

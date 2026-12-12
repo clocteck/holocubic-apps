@@ -23,9 +23,10 @@ local METHOD_BY_EVENT = {
   alert = "alert",
 }
 
-local function safe_name(value)
+-- driver.lua dispatches styles and must never be instantiated as one.
+function M.style_name(value)
   value = type(value) == "string" and value:match("^%s*(.-)%s*$") or ""
-  if value == "" or #value > 48 or not value:match("^[%w_.%-]+$") then
+  if value:lower() == "driver" or value == "" or #value > 48 or not value:match("^[%w_.%-]+$") then
     return nil
   end
   return value
@@ -33,7 +34,7 @@ end
 
 local function configured_mode(cfg)
   local ui = type(cfg and cfg.UI) == "table" and cfg.UI or {}
-  local mode = safe_name(ui.type or cfg.UI_TYPE)
+  local mode = M.style_name(ui.type or cfg.UI_TYPE)
   if cfg and cfg.SERVICE_MODE then
     local service_mode = tostring(cfg.UI_MODE or "floating")
     if service_mode == "floating" or service_mode == "service_ui" then
@@ -53,7 +54,6 @@ local function try_load(path)
 end
 
 local function load_style(kind, name)
-  name = safe_name(name) or "subtitle"
   kind = kind == "float" and "float" or (kind == "root" and "root" or "app")
   local paths = {}
   if kind == "root" then
@@ -110,6 +110,10 @@ end
 function M.new(cfg)
   local style_kind, configured_name = configured_mode(cfg)
   local style_mod, style_name = load_style(style_kind, configured_name)
+  if style_kind ~= "root" then
+    cfg.UI_TYPE = style_name
+    if cfg.UI then cfg.UI.type = style_name end
+  end
   local impl = style_mod.new(cfg)
   local self = {
     impl = impl,

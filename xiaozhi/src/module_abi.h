@@ -248,6 +248,7 @@ typedef struct module_open_info_t {
     const char *path;
     const char *app_dir;
     const char *data_dir;
+    uint32_t owner_token;
 } module_open_info_t;
 
 typedef struct module_file_stat_t {

@@ -161,7 +161,7 @@ function M.new(cfg, load_module)
 
   local function wake_service_enabled()
     local wake_cfg = read_wake_service_config()
-    return type(wake_cfg) == "table" and wake_cfg.enabled == true
+    return wake_cfg.enabled ~= false
   end
 
   local function service_wake_enabled()
@@ -1815,8 +1815,8 @@ function M.new(cfg, load_module)
       or ((cfg.UI_APP_DIR or cfg.APP_DIR or "/sd/apps/xiaozhi") .. "/ui")
     local seen, styles = {}, {}
     local function add(name)
-      name = clean_ui_type(name)
-      if kind == "app" and (name == "driver" or name == "headless") then return end
+      name = Ui.style_name(name)
+      if kind == "app" and name == "headless" then return end
       if name and not seen[name] and path_exists(dir .. "/" .. name .. ".lua") then
         seen[name] = true
         styles[#styles + 1] = name
@@ -1835,7 +1835,7 @@ function M.new(cfg, load_module)
   end
 
   local function ui_style_exists(kind, name)
-    name = clean_ui_type(name)
+    name = Ui.style_name(name)
     if not name then return false end
     local dir = kind == "float"
       and ((cfg.SERVICE_DIR or "/sd/apps/xiaozhi-service") .. "/ui")
@@ -2091,7 +2091,7 @@ function M.new(cfg, load_module)
   function self:set_ui_config(app_ui_type, service_ui_mode, service_ui_type, service_ui_character, deny_apps,
       session_idle_timeout_value)
     app_ui_type = clean_ui_type(app_ui_type)
-    service_ui_type = clean_ui_type(service_ui_type)
+    service_ui_type = Ui.style_name(clean_ui_type(service_ui_type))
     service_ui_character = clean_ui_type(service_ui_character) or "xiaozhi_chibi"
     service_ui_mode = tostring(service_ui_mode or ""):lower()
     local next_session_idle_timeout = math.floor(tonumber(session_idle_timeout_value)

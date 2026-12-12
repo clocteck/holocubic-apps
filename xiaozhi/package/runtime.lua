@@ -644,8 +644,8 @@ function M.new(cfg, load_module)
     local dir = kind == "float" and "/sd/apps/xiaozhi-service/ui" or ((cfg.APP_DIR or "/sd/apps/xiaozhi") .. "/ui")
     local seen, styles = {}, {}
     local function add(name)
-      name = clean_name(name)
-      if kind ~= "float" and (name == "driver" or name == "headless") then return end
+      name = Ui.style_name(name)
+      if kind == "app" and name == "headless" then return end
       if name and not seen[name] and path_exists(dir .. "/" .. name .. ".lua") then
         seen[name] = true
         styles[#styles + 1] = name
@@ -680,7 +680,7 @@ function M.new(cfg, load_module)
   end
 
   local function ui_style_exists(kind, name)
-    name = clean_name(name)
+    name = Ui.style_name(name)
     if not name then return false end
     local dir = kind == "float" and "/sd/apps/xiaozhi-service/ui" or ((cfg.APP_DIR or "/sd/apps/xiaozhi") .. "/ui")
     return path_exists(dir .. "/" .. name .. ".lua")

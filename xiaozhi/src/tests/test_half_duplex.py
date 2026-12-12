@@ -46,7 +46,10 @@ for app in ("xiaozhi","xiaozhi-service"):
         playback_write=function()assert(tx and not rx);received=received+1;return true end,
         playback_finish=function()finished=true;return true end}
       a.wake_ready=true
-      a.wake={capture_start=function()assert(not rx and not tx);return true end,
+      a.wake={capture_start=function(opts)
+          assert(not rx and not tx)
+          assert(opts.buffer_count==4 and opts.buffer_len==128 and opts.bits==32)
+          return true end,
         capture_stop=function()return true end,capture_read=function()return {running=true,frames=1}end}
       local p={callbacks={}}
       function p:on(e,fn)self.callbacks[e]=fn end
@@ -60,6 +63,7 @@ for app in ("xiaozhi","xiaozhi-service"):
       p.callbacks.tts_stop=function()stops=stops+1;r.state.state='listening';a:set_mode('listen')end
       p.callbacks.closed=function()r.state.state='idle';a:stop_i2s()end
       playback_session.bind(r)
+      assert(a:set_mode('wake'));tick(2);assert(a.wake_frames==1)
       assert(a:set_mode('listen'));tick();assert(sent>0 and rx and not tx)
       p.callbacks.tts_start();local before=sent
       tick(3);assert(sent==before and not rx and tx)

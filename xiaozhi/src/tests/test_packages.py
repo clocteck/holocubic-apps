@@ -30,16 +30,22 @@ lua.globals().file = lua.table_from(dict(getcontents=contents, putcontents=put, 
 lua.globals().json = lua.table_from(dict(decode=lambda s:table(json.loads(s)), encode=lambda v:json.dumps(plain(v),ensure_ascii=False)))
 lua.execute('wifi={sta={getmac=function() return "a0:b1:c2:d3:e4:f5" end}}; millis=function() return 1234 end')
 store = lua.execute((ROOT/'xiaozhi/package/store.lua').read_text(encoding='utf-8'))
-fs['/sd/apps/xiaozhi/config.json'] = json.dumps({'websocket':{'url':'wss://example.test','token':'legacy'}, 'ui':{'type':'wechat'}})
+fs['/sd/apps/xiaozhi/config.json'] = json.dumps({'websocket':{'url':'wss://example.test','token':'legacy'}, 'ota':{'enabled':False,'force':True}, 'ui':{'type':'wechat'}})
 store.ensure()
 assert store.device_id() == 'a0:b1:c2:d3:e4:f5'
 assert store.identity_action('create') is True
 new_id = store.device_id()
-assert new_id.startswith('02:') and new_id != 'a0:b1:c2:d3:e4:f5'
+assert int(new_id[:2],16)%4==2 and new_id != 'a0:b1:c2:d3:e4:f5'
+assert store.identity_action('create',new_id)==(False,'identity_exists')
+assert store.identity_action('create','ff:00:00:00:00:01')==(False,'invalid_mac')
 reloaded = lua.execute((ROOT/'xiaozhi/package/store.lua').read_text(encoding='utf-8'))
 assert reloaded.device_id() == new_id, 'virtual MAC reverted after restart'
 assert reloaded.identity_action('select','a0:b1:c2:d3:e4:f5') is True
 assert reloaded.ensure()['websocket']['token'] == 'legacy'
+assert reloaded.ensure()['ota']['force'] is True and reloaded.ensure()['ota']['enabled'] is False
+assert reloaded.identity_action('select',new_id) is True
+assert reloaded.ensure()['websocket']['token']=='' and reloaded.ensure()['ota']['enabled'] is True
+assert reloaded.identity_action('select','a0:b1:c2:d3:e4:f5') is True
 assert reloaded.identity_action('delete','a0:b1:c2:d3:e4:f5')[0] is False
 assert '/sd/apps/xiaozhi/config.json' in fs, 'migration deleted old state'
 assert '/sd/data/xiaozhi/config.json' in fs
@@ -80,6 +86,61 @@ for app_name in ('xiaozhi','xiaozhi-service'):
     assert 'duplex' not in migrated['audio']
     assert migrated['websocket']['token'] == 'shared-token'
 print('Standalone App / Service shared configuration: PASS')
+
+# Drive both HTTP identity handlers against the in-memory store. No real MAC changes.
+for app_name in ('xiaozhi','xiaozhi-service'):
+    before = fs.copy()
+    lua.globals().dir = '/sd/apps/'+app_name
+    lua.execute("""
+      local store=dofile(dir..'/store.lua')
+      local prev=store.device_id()
+      local queued,started
+      app={start_service=function(id)started=id;return true end}
+      local target='a0:b1:c2:d3:e4:f5'
+      local stopped,closed=0,0
+      local cfg=dofile(dir..'/config.lua').load()
+      cfg.SERVICE_MODE=dir:match('service$')~=nil
+      local rt={snapshot=function()return {pairing_code='012345',message='previous'} end,
+        activation={stop=function()stopped=stopped+1 end},
+        protocol={stop=function()closed=closed+1 end,info=function()return {}end},
+        start=function()end,stop=function()end}
+      tmr={ALARM_SINGLE=0,create=function()return {alarm=function(self,ms,mode,fn)queued=function()fn(self)end end}end}
+      dofile(dir..'/settings_controller.lua').attach(rt,cfg)
+      local routes={}
+      httpd={GET='GET',POST='POST',start=function()end,dynamic=function(_,path,fn)routes[path]=fn end}
+      local web=dofile(dir..'/web.lua').new(rt,cfg)
+      assert(web:start())
+      local change=routes[web.base..'/api/identity']
+      local function select_id(id)
+        return change({body=json.encode({action='select',value=id})})
+      end
+      assert(prev~=target)
+      assert(select_id(prev).status=='202 Accepted' and stopped==0)
+      assert(select_id('02:00:00:00:00:99').status=='400 Bad Request')
+      assert(store.device_id()==prev)
+      assert(select_id(target).status=='202 Accepted')
+      assert(stopped==1 and closed==1)
+      local s=rt:snapshot()
+      assert(s.device_mac==target and s.pairing_code=='' and s.activation_message=='')
+      assert(store.ensure().websocket.token=='legacy')
+      assert(dofile(dir..'/identity.lua').http_headers(cfg)['Device-Id']==target)
+      assert(select_id(prev).status=='400 Bad Request')
+      if cfg.SERVICE_MODE then
+        assert(not started)
+        queued()
+        assert(started=='xiaozhi-service')
+      end
+      assert(store.identity_action('select',prev))
+      assert(store.ensure().websocket.token=='shared-token')
+      local repair=routes[web.base..'/api/repair']
+      assert(repair({body='{}'}).status=='400 Bad Request')
+      assert(store.ensure().websocket.token=='shared-token')
+      local random_id='fe:ab:cd:80:ff:01'
+      assert(store.identity_action('create',random_id))
+      assert(store.device_id()==random_id and store.ensure().websocket.token=='')
+    """)
+    fs.clear();fs.update(before)
+print("Both control routes: identity switch, old code suppression and credentials: PASS")
 
 # Startup ownership matrix: an installed or running service must prevent a second core.
 for installed, ready in ((False,False),(True,False),(True,True),(False,True)):

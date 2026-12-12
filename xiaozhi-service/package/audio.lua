@@ -28,13 +28,17 @@ function M.new(cfg)
   end
   function self:begin_wake_bridge() return false end
   function self:is_wake_bridge() return false end
-  function self:start_codecs()
-    if self.voice_ready then return true end
+  function self:load_voice()
     if not self.voice then
       local ok,mod=pcall(require,cfg.XZ_MODULE)
       if not ok or type(mod)~="table" then return self:fail("voice module load: "..tostring(mod)) end
       self.voice=mod.voice
     end
+    return self.voice
+  end
+  function self:start_codecs()
+    if self.voice_ready then return true end
+    if not self:load_voice() then return false end
     local ok,err=call(self.voice and self.voice.start,{
       rate=cfg.AUDIO.rate,channels=cfg.AUDIO.channels,frame_ms=cfg.AUDIO.frame_ms,
       tx=true,rx=true,hold_audio=false,bitrate=cfg.AUDIO.bitrate,complexity=cfg.AUDIO.complexity})
@@ -89,6 +93,12 @@ function M.new(cfg)
         end
         self.last_native_status=status
       end
+      if self.upload_native then
+        local count,err=self.upload_native()
+        if not count then return self:fail(err) end
+        self.send_frames=self.send_frames+count
+        return
+      end
       for _=1,6 do
         local packet,err=call(self.voice.capture_read)
         if err then return self:fail(err) end
@@ -125,7 +135,7 @@ function M.new(cfg)
       if not self:start_wake_model() then return false end
       ok,err=call(self.wake.capture_start,{
         bits=32,i2s_id=cfg.AUDIO.i2s_id,bclk_pin=41,ws_pin=45,din_pin=42,
-        buffer_count=4,pack="b23",gain_shift=cfg.AUDIO.wake_gain_shift or 0,
+        buffer_count=4,buffer_len=128,pack="b23",gain_shift=cfg.AUDIO.wake_gain_shift or 0,
         task_stack=8192,priority=2,core=0,read_timeout_ms=100})
       self.wake_capture_active=ok==true
     elseif mode=="listen" then

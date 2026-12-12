@@ -117,6 +117,7 @@ function M.new(cfg)
       server_frame_duration = self.server_frame_duration,
       last_error = self.last_error,
       listening_mode = self.listening_mode,
+      transport = self.ws and (self.ws.native and "host" or "lua") or "off",
       uploaded_packets = self.uploaded_packets,
       queued_messages = #send_queue,
       queued_bytes = send_bytes,
@@ -277,10 +278,6 @@ function M.new(cfg)
     if self:is_audio_channel_opened() then
       return true
     end
-    if not websocket or not websocket.createClient then
-      set_error("websocket api missing")
-      return false
-    end
     if not cfg.websocket.url or cfg.websocket.url == "" then
       set_error("websocket config missing")
       return false
@@ -298,8 +295,6 @@ function M.new(cfg)
     self.opened = false
     self.connected = false
 
-    local ws = websocket.createClient()
-    self.ws = ws
     local token = cfg.websocket.token or ""
     if token ~= "" and not token:find(" ", 1, true) then
       token = "Bearer " .. token
@@ -313,10 +308,71 @@ function M.new(cfg)
       headers["Authorization"] = token
     end
 
+    local ws
+    local function connected()
+      if self.ws ~= ws then return end
+      self.connected = true
+      self.connecting = false
+      emit("connected")
+      local ok, err = send_text(hello_json())
+      if not ok then set_error(err) end
+    end
+
+    -- A module advertises ws_open only when all Host procedures and an
+    -- owner token exist. Older firmware keeps using the Lua transport.
+    local audio=self.audio
+    local voice=audio and audio.load_voice and audio:load_voice()
+    if voice and voice.ws_open then
+      local lines={}
+      for name,value in pairs(headers) do
+        if tostring(value):find("[\r\n]") then return transport_failure("invalid websocket header") end
+        lines[#lines+1]=name..": "..value.."\r\n"
+      end
+      local ok,err=voice.ws_open(cfg.websocket.url,table.concat(lines),cfg.websocket.version or 1,cfg.websocket.timeout_ms or 10000)
+      if not ok then return transport_failure(err) end
+      local timer=tmr.create()
+      ws={native=true}
+      self.ws=ws
+      function ws:send(text) return voice.ws_send(text) end
+      function ws:close()
+        timer:stop();timer:unregister()
+        audio.upload_native=nil
+        voice.ws_close()
+      end
+      audio.upload_native=function()
+        if not self.opened or not self.can_upload() or #send_queue~=0 then return 0 end
+        local count,why=voice.ws_capture()
+        if count then self.uploaded_packets=self.uploaded_packets+count end
+        return count,why
+      end
+      timer:alarm(10,tmr.ALARM_AUTO,function()
+        for _=1,16 do
+          if self.ws~=ws then return end
+          local kind,value=voice.ws_poll(self.accept_native_audio())
+          if not kind then
+            if value then transport_failure(value) end
+            return
+          elseif kind=="connected" then connected()
+          elseif kind=="text" then handle_json(value)
+          elseif kind=="audio" then audio.play_count=audio.play_count+1
+          elseif kind=="closed" then
+            self:close_audio_channel(false)
+            emit("closed",value)
+            return
+          end
+        end
+      end)
+      return true
+    end
+
+    if not websocket or not websocket.createClient then return transport_failure("websocket api missing") end
+    ws=websocket.createClient()
+    self.ws=ws
     ws:config({
       headers = headers,
       buffer_size = cfg.websocket.buffer_size,
       task_stack = cfg.websocket.task_stack,
+      task_stack_psram = true,
       network_timeout_ms = cfg.websocket.timeout_ms,
       async_send = cfg.websocket.async_send,
       send_task_core = cfg.websocket.send_task_core,
@@ -327,16 +383,7 @@ function M.new(cfg)
       use_crt_bundle = true,
     })
 
-    ws:on("connection", function(client)
-      if self.ws ~= ws then return end
-      self.connected = true
-      self.connecting = false
-      emit("connected")
-      local ok, err = send_text(hello_json())
-      if not ok then
-        set_error(err)
-      end
-    end)
+    ws:on("connection", connected)
 
     ws:on("receive", function(_, data, opcode)
       if self.ws ~= ws then return end

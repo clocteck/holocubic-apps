@@ -23,6 +23,7 @@ function M.attach(runtime, cfg)
     if not ok then return false,err end
     return true,{volume=volume.value}
   end
+  local restarting = false
   local original_snapshot = runtime.snapshot
   function runtime:snapshot()
     local s = original_snapshot(self)
@@ -49,6 +50,9 @@ function M.attach(runtime, cfg)
     s.url, s.version = s.websocket_url, s.websocket_version
     s.app_installed = s.app_ui_installed
     s.activation_message = s.message
+    if restarting then
+      s.pairing_code, s.activation_message = "", ""
+    end
     local activation = self.activation
     s.activation_retry = activation and {
       active = activation.active, slow = activation.slow_retry,
@@ -63,7 +67,6 @@ function M.attach(runtime, cfg)
     s.ui_options.service_styles = s.ui_options.float
     return s
   end
-  local restarting = false
   function runtime:control_session(action)
     if self.state and self.state.state == "fatal_error" then return false, "restart_required" end
     if action ~= "wake" and action ~= "stop" then return false, "unknown_action" end
@@ -79,6 +82,16 @@ function M.attach(runtime, cfg)
     local timer = tmr.create()
     timer:alarm(250, tmr.ALARM_SINGLE, function(t)
       pcall(function() t:unregister() end)
+      if cfg.SERVICE_MODE then
+        -- Request a new runtime after the HTTP response, without tearing down
+        -- this instance's routes and audio in the middle of a Lua callback.
+        local ok, err = app.start_service("xiaozhi-service")
+        if not ok then
+          restarting = false
+          print("[xiaozhi] service restart failed", err)
+        end
+        return
+      end
       runtime.stop("shared configuration changed")
       local ok, err = pcall(dofile, cfg.APP_DIR .. "/main.lua")
       if not ok then print("[xiaozhi] restart failed", err) end
@@ -110,6 +123,9 @@ function M.attach(runtime, cfg)
   end
   function runtime:manage_identity(action, value)
     if restarting then return false, "restart_in_progress" end
+    if action == "select" and value == Store.device_id() then
+      return true, { mac = value, restarting = false }
+    end
     local ok, err = Store.identity_action(action, value)
     if not ok then return false, err end
     if action ~= "rename" and action ~= "delete" then
@@ -122,8 +138,8 @@ function M.attach(runtime, cfg)
     return true, { mac = Store.device_id(), restarting = restarting }
   end
   function runtime:set_device_mac(value) return self:manage_identity("set", value) end
-  function runtime:repair_pairing(new_identity)
-    if new_identity then return self:manage_identity("create") end
+  function runtime:repair_pairing(new_identity, mac)
+    if new_identity then return self:manage_identity("create", mac) end
     if restarting then return false, "restart_in_progress" end
     if self.activation then self.activation:stop() end
     local ok, err = Store.update(function(doc)

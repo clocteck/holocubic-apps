@@ -2,6 +2,7 @@
 #include <stdint.h>
 
 #include "module_abi.h"
+#include "module_net_clients.h"
 #include "opus.h"
 
 #define XZ_MODULE_EXPORT __attribute__((visibility("default"), used))
@@ -28,6 +29,12 @@
 typedef struct playback_state playback_state;
 typedef struct xz_instance_t {
     playback_state *playback;
+    struct xz_ws *ws;
+    uint32_t owner_token;
+    module_ws_open_v1_t ws_open;
+    module_ws_send_v1_t ws_send;
+    module_net_client_poll_v1_t ws_poll;
+    module_net_client_op_v1_t ws_close;
     const module_host_api_v2 *host;
     uint32_t created_ms;
 
@@ -1215,6 +1222,7 @@ static int l_voice_play(lua_State *L)
 }
 
 #include "playback.inc"
+#include "host_ws.inc"
 
 static int l_voice_capture_start(lua_State *L)
 {
@@ -1435,6 +1443,13 @@ static void push_voice_table(lua_State *L, const module_host_api_v2 *host, xz_in
     set_integer_field(L, host, "DEFAULT_RATE", XZ_DEFAULT_RATE);
     set_integer_field(L, host, "DEFAULT_CHANNELS", XZ_DEFAULT_CHANNELS);
     set_integer_field(L, host, "DEFAULT_FRAME_MS", XZ_DEFAULT_FRAME_MS);
+    if (inst->ws_open) {
+        set_function_field(L, host, "ws_open", l_ws_open, inst);
+        set_function_field(L, host, "ws_close", l_ws_close, inst);
+        set_function_field(L, host, "ws_send", l_ws_send, inst);
+        set_function_field(L, host, "ws_poll", l_ws_poll, inst);
+        set_function_field(L, host, "ws_capture", l_ws_capture, inst);
+    }
     set_function_field(L, host, "start", l_voice_start, inst);
     set_function_field(L, host, "encode", l_voice_encode, inst);
     set_function_field(L, host, "encode_i2s", l_voice_encode_i2s, inst);
@@ -1477,7 +1492,6 @@ XZ_MODULE_EXPORT int32_t module_create_v2(module_host_resolve_v2_fn resolve,
 {
     xz_instance_t *inst = NULL;
     int32_t err = MODULE_OK;
-    (void)info;
     if (!resolve || !out_instance) {
         return MODULE_ERR_INVALID_ARG;
     }
@@ -1504,6 +1518,8 @@ XZ_MODULE_EXPORT int32_t module_create_v2(module_host_resolve_v2_fn resolve,
     }
 
     inst->host = s_host;
+    if (info && info->size >= sizeof(*info) && info->owner_token)
+        xz_ws_resolve(inst, info->owner_token, resolve, resolve_ctx);
     inst->created_ms = s_host->time.millis ? s_host->time.millis() : 0;
     inst->rate = XZ_DEFAULT_RATE;
     inst->channels = XZ_DEFAULT_CHANNELS;
@@ -1557,6 +1573,7 @@ XZ_MODULE_EXPORT void module_destroy_v1(void *instance)
     if (!inst) {
         return;
     }
+    xz_ws_close(inst);
     destroy_codecs(inst);
 #if defined(NONTHREADSAFE_PSEUDOSTACK)
     if (scratch_ptr && inst->host && inst->host->heap.free) {
