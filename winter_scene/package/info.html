@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>冬夜小电视</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#07121b;color:#e9f3f5;font:15px/1.7 system-ui,sans-serif}
+main{max-width:680px;margin:auto;padding:clamp(18px,5vw,36px);background:radial-gradient(ellipse at 17% 0,#15383e,transparent 56%)}
+header{display:flex;gap:18px;align-items:center}
+img{border-radius:16px;box-shadow:0 0 0 1px #ffffff24}
+h1{margin:0;font-size:clamp(22px,5vw,30px);line-height:1.3}
+.by{font-size:14px;color:#b9d6d6;margin-top:6px}
+b,dt{color:#ffdc94}
+p{margin:22px 0}
+dl{margin:0;display:grid;grid-template-columns:fit-content(32%) 1fr;column-gap:16px}
+dt,dd{margin:0;border-top:1px solid #28414a;padding:11px 0;overflow-wrap:anywhere}
+dt{font-weight:600}
+footer{margin-top:20px;font-size:14px;color:#b9d6d6}
+a{color:#8de5dd;text-underline-offset:3px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<header>
+<img width="72" height="72" alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAN0SURBVHhe7Zi7a1RBFIejiHloXNc87i55P0xiQkx0w6IhDx8skkg0RgVBREUJghZWFmIjIoraWmgliPaChZbWYmGlf4ONpeXI78LK5pxk596ZM3OFewMfWWbmzs35dubMnDQ05osqzTTQhrSRCaANaSMTQBt8kwsKrM0niQv4/KaRtfkkUQHlcrtSPxrUxbN51ueLRAW8ftISCvjwqon1+SIxAdj7f75vCwWA3qGAjfFBIgIQ/LP7u/8FD7AakkiIXgUcnO4IA/39dfuG4KugHf0YR591hZGAysp5lSv0s/atGBnvVF/e7WQB1wPj8RydS5rYAm7evqvw8+DhY9ZXj6AnUHeu59TPTztYsLWgH+Mwns7hgtgCgv5R9ejpCzUyVWZ9UZmfaw/Pf/qNo52OdU1sAVIg6yPwX9+awt+4E9AxPkhMAHj7MqcW7y2rj+9TehGauTqvhm5dUKX1CuvzRWIC9k5OhMFX2TdziI3xQSICmoNuNXDtzAYBg+trqqV7gI11TSICiqcWNgRfpWv1JBvrGu8C9oyOscBryR+eZs+4xKuAprYu1X9lhQVdy8CNc6q52MeedYVXAcGJWRbwZhSXj7FndcS9nlfxJqB1eIQFWo/81CSbYytMr+fAiwAs/b7Lp1mQ9cApgdOCzrUZNtdzLwI65soswCjgtKBzSeNcQOvgcHjG0+CikjswzuaUxLmAnktLLKg44NTAFqLzSuFUQPvsDAvIhEJljs0thTMBu3oHrZY+BacIfYcEzgR0r1VYEDbgFHGxFZwIQGVHA5Cgc/Eoe5ct4gJwjZVc+rVgXpwq9J02iAtARVf7R2Mr0NI3KqgL6FbCqSK5FUQF4NvHpQcVX7W2t70HYC7Mg/nwGfMjwdJ3myIqgIKrrK7604FV4PIfJU4F0OVrivSyryWSAJNSM2rpGxWTEjkKWgEmpSZKWRqABG1HSuxdtmgFxC01bZOejmpSlEIrIA4SSU+HdFIUFSCV9HRIJkUxAdJJT4dUUhQR4Crp6ZBIitYCXCc9HbZJ0UqAj6SnwzYpWgnwlfR02CRFYwG+k54O06RoJABLH1WZKaWFSbV6fD8D7XRsHEy2gpEAW5YmOtXzShsD7XSsazIBtMEHmYBMQCaABZ8JSJOAsd5CGCwF7XSsaxIR8D+RCaANaSMTQBvSRuoF/AWNCTgi8arg4wAAAABJRU5ErkJggg==">
+<div><h1 data-i>冬夜小电视</h1><div class="by"><span data-i>作者</span> <b>大潛</b> · v1.2.1</div></div>
+</header>
+<p data-i>雪花在银白的圣诞树前翻转飘落，烟花从树的两侧升空。画面不显示按钮或文字，最高 25 FPS。</p>
+<dl>
+<dt data-i>手机控制</dt><dd data-i>手机与小电视连接同一网络。启动应用后，在设备后台打开应用控制页，可单发或连放五朵烟花。</dd>
+<dt data-i>自动烟花</dt><dd data-i>默认每秒随机燃放 1–3 朵。向右拖动滑块可改为每 1.5–8 秒一朵。关闭网页后仍会继续。</dd>
+<dt data-i>设备按键</dt><dd data-i>短按 UP 燃放一朵烟花，短按 HOME 返回启动器。</dd>
+<dt data-i>手柄退出</dt><dd data-i>连接 HID Pad 后，按 SELECT（View）或 HOME 返回启动器。</dd>
+</dl>
+<footer>
+<span data-i>原版开源地址</span> · MIT<br>
+<a href="https://github.com/zc9276688-art/holocubic-winter-scene" target="_blank" rel="noopener noreferrer">https://github.com/zc9276688-art/holocubic-winter-scene</a>
+</footer>
+</main>
+<script>
+// Embedded in single-file app descriptions. Never writes device settings.
+window.CubicInfoLanguage = (function () {
+  function normalize(value) {
+    var v = String(value || "").replace(/_/g, "-").toLowerCase();
+    if (/^de(?:-|$)/.test(v)) return "de";
+    if (/^ja(?:-|$)/.test(v)) return "ja";
+    if (/^zh-(?:tw|hk|mo|hant)(?:-|$)/.test(v)) return "zh-TW";
+    if (/^zh(?:-|$)/.test(v)) return "zh-CN";
+    return "en";
+  }
+  var requested = "", stored = "", listeners = [];
+  try { var q = new URLSearchParams(location.search); requested = q.get("lang") || q.get("language") || ""; } catch (_) {}
+  try { stored = localStorage.getItem("cubic.mainpage.language") || ""; } catch (_) {}
+  var current = normalize(requested || stored || navigator.language);
+  function publish(value) { current = normalize(value); listeners.forEach(function (fn) { fn(current); }); }
+  if (!requested) {
+    fetch("/api/system/fs/file?path=%2Fsd%2Fapps%2Fsettings.json", {cache:"no-store"})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (s) { if (s && (s.language || s.locale || s.lang)) publish(s.language || s.locale || s.lang); })
+      .catch(function () {});
+  }
+  return { normalize:normalize, subscribe:function (fn) { listeners.push(fn); fn(current); } };
+}());
+const fields = [...document.querySelectorAll('[data-i]')];
+const words = {
+  'zh-CN': fields.map(el => el.textContent),
+  'zh-TW': [
+    '冬夜小電視','作者','雪花在銀白的聖誕樹前翻轉飄落，煙火從樹的兩側升空。畫面不顯示按鈕或文字，最高 25 FPS。',
+    '手機控制','手機與小電視連上同一個網路。啟動應用程式後，在裝置後台開啟控制頁，可單發或連放五朵煙火。',
+    '自動煙火','預設每秒隨機施放 1–3 朵。向右拖動滑桿可調為每 1.5–8 秒一朵。關閉網頁後仍會繼續。',
+    '裝置按鍵','短按 UP 施放一朵煙火，短按 HOME 返回啟動器。',
+    '手把退出','連接 HID Pad 後，按 SELECT（View）或 HOME 返回啟動器。','原版開放原始碼'
+  ],
+  en: [
+    'Winter TV','By','Snowflakes turn as they fall in front of a silver Christmas tree. Fireworks rise on either side. The scene runs at up to 25 FPS with no text or buttons on screen.',
+    'Phone','Connect your phone to the same network as the display. Start the app and open its controls on the device dashboard to launch one firework or a burst of five.',
+    'Auto mode','By default, 1–3 fireworks launch each second. Move the slider right for one every 1.5–8 seconds. The show continues after you close the page.',
+    'Device','Press UP to launch one firework or HOME to return to Launcher.',
+    'Gamepad','With HID Pad connected, press SELECT (View) or HOME to return to Launcher.','Original source code'
+  ],
+  ja: [
+    '冬のテレビ','作者','銀色のクリスマスツリーの前を雪が舞い、両側から花火が上がります。画面に文字やボタンは出ません。最大 25 FPS で動作します。',
+    'スマホ操作','小型テレビと同じネットワークに接続します。アプリを起動し、デバイスの管理画面で操作ページを開くと、花火を1発または5連発で打ち上げられます。',
+    '自動打ち上げ','初期設定では毎秒1～3発です。スライダーを右に動かすと1.5～8秒ごとに1発になります。ページを閉じても続きます。',
+    '本体のボタン','UP を短く押すと花火が1発上がり、HOME を短く押すとランチャーに戻ります。',
+    'ゲームパッド','HID Pad 接続中は SELECT（View）または HOME でランチャーに戻ります。','オリジナルのソースコード'
+  ],
+  de: [
+    'Winter-TV','Von','Vor einem silbernen Weihnachtsbaum tanzen Schneeflocken. Auf beiden Seiten steigt Feuerwerk auf. Die Szene läuft mit bis zu 25 FPS ohne Text oder Tasten im Bild.',
+    'Handy','Verbinde das Handy mit demselben Netzwerk wie das Gerät. Starte die App und öffne die Steuerung im Geräteportal. Du kannst ein Feuerwerk oder eine Folge von fünf starten.',
+    'Automatik','Standardmäßig starten 1–3 Feuerwerke pro Sekunde. Schiebe den Regler nach rechts für eines alle 1,5–8 Sekunden. Die Show läuft nach dem Schließen der Seite weiter.',
+    'Gerät','Drücke kurz UP für ein Feuerwerk oder HOME für den Launcher.',
+    'Gamepad','Bei verbundenem HID Pad kommst du mit SELECT (View) oder HOME zum Launcher zurück.','Originaler Quellcode'
+  ]
+};
+CubicInfoLanguage.subscribe(lang => {
+  const copy = words[lang] || words.en;
+  document.documentElement.lang = words[lang] ? lang : 'en';
+  fields.forEach((el,i) => { el.textContent = copy[i]; });
+  document.title = copy[0];
+});
+</script>
+</body>
+</html>

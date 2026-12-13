@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#071119">
+<title>冬夜小电视</title>
+<style>
+:root{color-scheme:dark;--ink:#eff8f6;--muted:#8ca4ab;--gold:#e1c795;--line:rgba(202,228,231,.14)}*{box-sizing:border-box}body{margin:0;min-height:100dvh;padding:calc(22px + env(safe-area-inset-top)) 18px calc(30px + env(safe-area-inset-bottom));background:radial-gradient(ellipse at 50% 0,#163039 0,transparent 48%),#050b10;color:var(--ink);font-family:"PingFang SC","Microsoft YaHei",sans-serif}.wrap{max-width:520px;margin:auto}.back{display:inline-flex;min-height:40px;align-items:center;color:#a9c0c5;text-decoration:none;font-size:13px}.head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin:20px 0 24px}.eyebrow{color:var(--gold);font:10px Georgia,serif;letter-spacing:.24em}h1{margin:7px 0 6px;font-family:"Songti SC",SimSun,serif;font-size:30px;font-weight:500;letter-spacing:.12em}.sub{margin:0;color:var(--muted);font-size:13px}.online{display:flex;align-items:center;gap:7px;margin-top:5px;color:#9fb7b9;font-size:12px;white-space:nowrap}.dot{width:7px;height:7px;border-radius:50%;background:#52656a}.dot.on{background:#85dbc0;box-shadow:0 0 10px #85dbc0}.panel{padding:20px;border:1px solid var(--line);border-radius:22px;background:linear-gradient(145deg,rgba(25,43,51,.8),rgba(8,18,24,.9));box-shadow:0 20px 60px rgba(0,0,0,.25),inset 0 1px rgba(255,255,255,.04)}.label{color:#9eb4b9;font-size:12px;letter-spacing:.12em}.actions{display:grid;grid-template-columns:1.25fr 1fr;gap:10px;margin-top:12px}button{min-height:50px;padding:0 15px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.045);color:#d9e7e7;font:inherit;cursor:pointer}button:active{transform:scale(.98)}button:disabled{opacity:.55}.primary{border-color:#ead8b6;background:linear-gradient(135deg,#f2e6cf,#c7a977);color:#172126;font-weight:650}.auto-row{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:22px;padding-top:20px;border-top:1px solid var(--line)}.auto-copy strong{display:block;font-size:16px;font-weight:550}.auto-copy span{display:block;margin-top:4px;color:var(--muted);font-size:12px}.toggle{position:relative;width:52px;height:30px;flex:none;padding:0;border-radius:99px;background:#26383e}.toggle:before{content:"";position:absolute;left:4px;top:4px;width:20px;height:20px;border-radius:50%;background:#91a4a9;transition:transform .18s}.toggle[aria-pressed="true"]{background:#736449;border-color:#a89268}.toggle[aria-pressed="true"]:before{transform:translateX(22px);background:#f0d7a7}.interval{margin-top:20px}.interval-head{display:flex;justify-content:space-between;color:#b8c9cb;font-size:13px}.interval output{color:var(--gold);font-variant-numeric:tabular-nums}input[type=range]{width:100%;height:36px;margin:6px 0 0;accent-color:#d2b783}.status{min-height:24px;margin:16px 2px 0;color:#93acb1;font-size:13px;text-align:center}.stats{display:flex;justify-content:center;gap:18px;margin-top:14px;color:#617b83;font-size:11px}.note{margin:18px 4px 0;color:#607982;font-size:12px;line-height:1.7;text-align:center}@media(max-width:380px){.panel{padding:16px}.actions{grid-template-columns:1fr}h1{font-size:26px}}
+.stats{flex-wrap:wrap;gap:4px 14px;color:#9eb4b9;font-size:12px}
+.note{color:#9eb4b9}
+.interval-head{gap:12px;align-items:baseline}
+.interval-head output{text-align:right}
+.head{flex-wrap:wrap;gap:6px}
+h1{letter-spacing:.04em}
+</style>
+</head>
+<body>
+<main class="wrap">
+<a class="back" href="/main#dashboard" data-i="back">← 返回设备后台</a>
+<header class="head">
+<div><div class="eyebrow">A LITTLE CHRISTMAS</div><h1 data-i="title">冬夜小电视</h1></div>
+<div class="online"><span class="dot" id="dot"></span><span id="connection"></span></div>
+</header>
+<section class="panel">
+<div class="label" data-i="manual">烟花控制</div>
+<div class="actions">
+<button class="primary" id="launch" data-i="one">放一朵烟花</button>
+<button id="burst" data-i="five">连放 5 朵</button>
+</div>
+<div class="auto-row">
+<div class="auto-copy"><strong id="auto-label" data-i="auto">自动烟花</strong><span data-i="note">关闭网页后仍会继续燃放</span></div>
+<button class="toggle" id="auto" aria-labelledby="auto-label" aria-pressed="false"></button>
+</div>
+<div class="interval">
+<div class="interval-head"><label for="interval" data-i="rate">自动频率</label><output id="interval-value" for="interval"></output></div>
+<input id="interval" type="range" min="1" max="8" step="0.5" value="1">
+</div>
+<p class="status" id="status" role="status"></p>
+<div class="stats"><span id="fps">— FPS</span><span id="active"></span><span id="particles"></span><span id="total"></span></div>
+</section>
+<p class="note" data-i="exit">设备短按 HOME 或手柄按 SELECT / HOME 返回启动器。</p>
+</main>
+<script>
+// Embedded in single-file app descriptions. Never writes device settings.
+window.CubicInfoLanguage = (function () {
+  function normalize(value) {
+    var v = String(value || "").replace(/_/g, "-").toLowerCase();
+    if (/^de(?:-|$)/.test(v)) return "de";
+    if (/^ja(?:-|$)/.test(v)) return "ja";
+    if (/^zh-(?:tw|hk|mo|hant)(?:-|$)/.test(v)) return "zh-TW";
+    if (/^zh(?:-|$)/.test(v)) return "zh-CN";
+    return "en";
+  }
+  var requested = "", stored = "", listeners = [];
+  try { var q = new URLSearchParams(location.search); requested = q.get("lang") || q.get("language") || ""; } catch (_) {}
+  try { stored = localStorage.getItem("cubic.mainpage.language") || ""; } catch (_) {}
+  var current = normalize(requested || stored || navigator.language);
+  function publish(value) { current = normalize(value); listeners.forEach(function (fn) { fn(current); }); }
+  if (!requested) {
+    fetch("/api/system/fs/file?path=%2Fsd%2Fapps%2Fsettings.json", {cache:"no-store"})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (s) { if (s && (s.language || s.locale || s.lang)) publish(s.language || s.locale || s.lang); })
+      .catch(function () {});
+  }
+  return { normalize:normalize, subscribe:function (fn) { listeners.push(fn); fn(current); } };
+}());
+const labels = {
+  'zh-CN': ['← 返回设备后台','冬夜小电视','烟花控制','放一朵烟花','连放 5 朵','自动烟花','关闭网页后仍会继续燃放','自动频率','每秒随机 1–3 朵','每 # 秒 1 朵','升空','粒子','累计','连接中','已连接','未连接','烟花已升空','已安排五连发','自动烟花已开启','自动烟花已关闭','频率已保存','请确认应用正在运行','设备短按 HOME 或手柄按 SELECT / HOME 返回启动器。'],
+  'zh-TW': ['← 返回裝置後台','冬夜小電視','煙火控制','放一朵煙火','連放 5 朵','自動煙火','關閉網頁後仍會繼續施放','自動頻率','每秒隨機 1–3 朵','每 # 秒 1 朵','升空','粒子','累計','連線中','已連線','未連線','煙火已升空','已安排五連發','已開啟自動煙火','已關閉自動煙火','頻率已儲存','請確認應用程式正在執行','裝置短按 HOME 或手把按 SELECT / HOME 返回啟動器。'],
+  en: ['← Device dashboard','Winter TV','Fireworks','Launch one','Launch five','Automatic fireworks','Continues after you close this page','Frequency','1–3 per second','One every # s','Rising','Sparks','Total','Connecting','Connected','Offline','Launched','Five queued','Automatic mode on','Automatic mode off','Frequency saved','Make sure the app is running','Press HOME on the device or SELECT / HOME on the gamepad to exit.'],
+  ja: ['← 管理画面へ','冬のテレビ','花火の操作','1発上げる','5連発','自動打ち上げ','ページを閉じても続きます','頻度','毎秒1～3発','#秒ごとに1発','上昇中','粒子','合計','接続中','接続済み','未接続','打ち上げました','5連発を予約しました','自動モードを開始しました','自動モードを停止しました','頻度を保存しました','アプリが起動しているか確認してください','本体の HOME またはゲームパッドの SELECT / HOME で終了します。'],
+  de: ['← Geräteportal','Winter-TV','Feuerwerk','Einzeln','Fünf in Folge','Automatik','Läuft auch bei geschlossener Seite weiter','Häufigkeit','1–3 pro Sekunde','Eines alle # s','Aufstieg','Funken','Gesamt','Verbinden','Verbunden','Offline','Gestartet','Fünf geplant','Automatik an','Automatik aus','Häufigkeit gespeichert','Prüfe, ob die App läuft','Zum Beenden HOME am Gerät oder SELECT / HOME am Gamepad drücken.']
+};
+const keys = 'back title manual one five auto note rate fast slow rising sparks total pending online offline fired queued on off saved error exit'.split(' ');
+const $ = id => document.getElementById(id);
+const copy = {};
+let state, busy = false, connected = false, status = '', locale;
+function frequency(value) {
+  return Number(value) === 1 ? copy.fast : copy.slow.replace('#', Number(value).toLocaleString(locale));
+}
+function paint() {
+  $('connection').textContent = connected ? copy.online : status === 'error' ? copy.offline : copy.pending;
+  $('dot').classList.toggle('on',connected);
+  $('status').textContent = copy[status] || '';
+  if (!state) return;
+  $('auto').setAttribute('aria-pressed',String(state.auto));
+  if (document.activeElement !== $('interval')) $('interval').value = state.interval;
+  $('interval-value').textContent = frequency($('interval').value);
+  $('fps').textContent = state.fps + ' FPS';
+  $('active').textContent = copy.rising + ' ' + state.rockets;
+  $('particles').textContent = copy.sparks + ' ' + state.particles;
+  $('total').textContent = copy.total + ' ' + state.launched;
+}
+CubicInfoLanguage.subscribe(lang => {
+  locale = labels[lang] ? lang : 'en';
+  keys.forEach((key,i) => { copy[key] = labels[locale][i]; });
+  document.documentElement.lang = locale;
+  document.title = copy.title;
+  document.querySelectorAll('[data-i]').forEach(el => { el.textContent = copy[el.dataset.i]; });
+  paint();
+});
+async function request(action, body, message) {
+  if (busy) return;
+  busy = true;
+  try {
+    const options = body ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {cache:'no-store'};
+    const response = await fetch('/api/winter-scene/' + action,options);
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw Error();
+    state = data;
+    connected = true;
+    status = message || (state.auto ? 'on' : 'off');
+  } catch {
+    connected = false;
+    status = 'error';
+  } finally {
+    busy = false;
+    paint();
+  }
+}
+$('launch').onclick = () => request('launch',{},'fired');
+$('burst').onclick = () => request('burst',{},'queued');
+$('auto').onclick = () => state && request('auto',{enabled:!state.auto, interval:Number($('interval').value)});
+$('interval').oninput = () => { $('interval-value').textContent = frequency($('interval').value); };
+$('interval').onchange = () => state && request('auto',{enabled:state.auto,interval:Number($('interval').value)},'saved');
+request('state');
+setInterval(() => request('state'),1800);
+</script>
+</body>
+</html>
