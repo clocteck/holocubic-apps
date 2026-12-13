@@ -1328,7 +1328,8 @@
     }
 
     function normalizeItem(raw,installed,localOnly=false){
-      const id = String(raw && (raw.app_id || raw.id) || "").trim().toLowerCase();
+      const catalogId = String(raw && (raw.app_id || raw.id) || "").trim();
+      const id = catalogId.toLowerCase();
       const scope = String(raw && raw.catalog_scope || "community").toLowerCase() === "official" ? "official" : "community";
       const kind = ["app","service","launcher"].includes(String(raw && raw.kind || "").toLowerCase()) ? String(raw.kind).toLowerCase() : "app";
       const category = Object.prototype.hasOwnProperty.call(categoryLabels,String(raw && raw.category || "").toLowerCase()) ? String(raw.category).toLowerCase() : "tool";
@@ -1340,7 +1341,7 @@
       const metadata = state.installedMetadata.get(id + "@" + deviceVersion) || {};
       const installedVersion = deviceVersion || metadata.version || "";
       return {
-        id,name,description,scope,kind,category,
+        id,catalogId,name,description,scope,kind,category,
         publisher:String(raw && raw.author || "").trim() || String(metadata.author || "").trim() || String(installedInfo && installedInfo.author || "").trim() || (scope === "official" ? storeText("officialPublisher") : storeText("communityPublisher")),
         verified:scope === "official",
         installedVersion,remoteVersion,localOnly,
@@ -1814,7 +1815,7 @@
         await api("/api/system/apps",{
           method:"POST",
           headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({manifest_url:app.manifestUrl,app_id:app.id,name:app.raw && app.raw.name || app.name})
+          body:JSON.stringify({manifest_url:app.manifestUrl,app_id:app.catalogId,name:app.raw && app.raw.name || app.name})
         });
         showToast((currentLanguage === "zh-CN" ? "已开始" : "Started ") + action + "：" + app.name);
       }catch(err){
