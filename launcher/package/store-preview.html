@@ -1334,6 +1334,7 @@
       const kind = ["app","service","launcher"].includes(String(raw && raw.kind || "").toLowerCase()) ? String(raw.kind).toLowerCase() : "app";
       const category = Object.prototype.hasOwnProperty.call(categoryLabels,String(raw && raw.category || "").toLowerCase()) ? String(raw.category).toLowerCase() : "tool";
       const installedInfo = installed.get(id) || null;
+      const builtinLauncher = id === "launcher" && installedInfo?.source === "builtin";
       const name = localizedValue(raw,"name") || String(raw && raw.name || id || "App");
       const description = localizedValue(raw,"description") || (currentLanguage === "zh-CN" ? "暂无应用介绍。" : "No description available.");
       const remoteVersion = localOnly ? "" : String(raw && raw.version || "");
@@ -1351,9 +1352,9 @@
         iconBg:iconBackground(id),
         manifestUrl:String(raw && raw.manifest_url || ""),
         descriptionPageUrl:String(raw && raw.description_page_url || ""),
-        installed:!!installedInfo,
+        installed:!!installedInfo,builtinLauncher,
         installedInfo,
-        update:!!installedInfo && !!remoteVersion && compareVersions(remoteVersion,installedVersion || "0.0.0") > 0,
+        update:!!installedInfo && !builtinLauncher && !!remoteVersion && compareVersions(remoteVersion,installedVersion || "0.0.0") > 0,
         tags:[categoryLabel(category),kindLabel(kind)],
         raw
       };
@@ -1362,7 +1363,7 @@
     function localInstalledItems(installed,existingIds){
       const items = [];
       installed.forEach((info,id)=>{
-        if(!id || id === "launcher" || existingIds.has(id) || String(info && info.source || "").toLowerCase() !== "sd"){return;}
+        if(!id || existingIds.has(id) || String(info && info.source || "").toLowerCase() !== "sd"){return;}
         const metadata = state.installedMetadata.get(id + "@" + String(info.version || info.app_version || "")) || {};
         const source = Object.assign({},info,metadata);
         const raw = Object.assign({},source,{
@@ -1485,8 +1486,8 @@
       if(state.cloudStatus !== "online"){
         return {label:storeText(app.installed ? "installed" : "cloudUnavailable"),className:"card-button installed",disabled:true};
       }
-      if(app.update){return {label:storeText("update"),className:"card-button primary",disabled:!app.manifestUrl};}
-      if(app.installed){return {label:storeText("installed"),className:"card-button installed",disabled:true};}
+      if(app.update){return {label:storeText("update"),className:"card-button primary",disabled:!app.manifestUrl || state.uninstalling.has(app.id)};}
+      if(app.installed && !app.builtinLauncher){return {label:storeText("installed"),className:"card-button installed",disabled:true};}
       if(!app.manifestUrl){return {label:storeText("unavailable"),className:"card-button installed",disabled:true};}
       return {label:storeText("install"),className:"card-button primary",disabled:false};
     }
@@ -1515,12 +1516,22 @@
       return result;
     }
 
+    function uninstallState(app){
+      if(!app.installedInfo || app.installedInfo.source !== "sd"){return null;}
+      const job = state.jobsById.get(app.id);
+      const uninstalling = state.uninstalling.has(app.id);
+      return {
+        label:storeText(uninstalling ? "uninstalling" : "uninstall"),
+        disabled:uninstalling || state.deviceStatus !== "online" || state.pending.has(app.id) ||
+          !!(job && ACTIVE_PHASES.has(job.phase))
+      };
+    }
+
     function cardMarkup(app){
       const action = actionState(app);
-      const removable = !!(app.id !== "launcher" && app.installedInfo && app.installedInfo.source === "sd");
-      const uninstalling = state.uninstalling.has(app.id);
-      const uninstallButton = removable
-        ? '<button class="card-button danger" type="button" data-action="uninstall" data-app-id="' + escapeHtml(app.id) + '"' + (uninstalling || state.deviceStatus !== "online" ? " disabled" : "") + '>' + (uninstalling ? storeText("uninstalling") : storeText("uninstall")) + '</button>'
+      const removal = uninstallState(app);
+      const uninstallButton = removal
+        ? '<button class="card-button danger" type="button" data-action="uninstall" data-app-id="' + escapeHtml(app.id) + '"' + (removal.disabled ? " disabled" : "") + '>' + removal.label + '</button>'
         : "";
       return '<article class="app-card" data-app-id="' + escapeHtml(app.id) + '">' +
         '<div class="app-card-top">' + iconMarkup(app,"") +
@@ -1827,7 +1838,8 @@
     }
 
     async function uninstallApp(app){
-      if(!app || state.deviceStatus !== "online" || !app.installedInfo || app.installedInfo.source !== "sd" || app.id === "launcher" || state.uninstalling.has(app.id)){return;}
+      const removal = app && uninstallState(app);
+      if(!removal || removal.disabled){return;}
       if(!window.confirm((currentLanguage === "zh-CN" ? "确定卸载「" : "Uninstall ") + app.name + (currentLanguage === "zh-CN" ? "」吗？" : "?"))){return;}
       state.uninstalling.add(app.id);
       render();

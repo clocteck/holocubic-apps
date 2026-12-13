@@ -10,7 +10,44 @@ const catalog = {items:[
 ]};
 function metadata(url){return response(url.includes("local-tool")?"author = Bob\ncatalog_scope = official\ncategory = tool":"author = Alice\nname_zh_cn = 本地游戏\ncategory = game");}
 
+async function testLauncherLifecycle(){
+  const {context:c} = createStore();
+  const launcher = {id:"launcher",kind:"launcher",source:"sd",version:"1.41"};
+  c.state.deviceStatus = "online";
+  c.state.cloudStatus = "offline";
+  c.state.system = {installed_apps:[launcher]};
+  c.updateNormalizedApps();
+  assert.equal(c.visibleApps().length,1,"SD Launcher stays visible offline");
+  assert.match(c.cardMarkup(c.visibleApps()[0]),/data-action="uninstall"/);
+
+  c.state.cloudStatus = "online";
+  c.state.rawItems = [{app_id:"launcher",kind:"launcher",version:"1.41",manifest_url:"https://store/launcher/manifest"}];
+  c.updateNormalizedApps();
+  const sd = c.state.apps[0];
+  assert.equal(c.state.apps.length,1);
+  const requests = [];
+  c.fetch = async (url,options)=>{
+    if(url === "/api/system/state"){return response({installed_apps:[]});}
+    requests.push([options.method,url]);
+    return response({ok:true});
+  };
+  c.state.pending.set(sd.id,{startedAt:Date.now()});
+  await c.uninstallApp(sd);
+  assert.equal(requests.length,0);
+  c.state.pending.clear();
+  await c.uninstallApp(sd);
+  assert.deepEqual(requests,[["DELETE","/api/system/apps?id=launcher"]]);
+  const builtin = c.state.apps[0];
+  assert.equal(builtin.installedInfo.source,"builtin");
+  assert.doesNotMatch(c.cardMarkup(builtin),/data-action="uninstall"/);
+  await c.uninstallApp(builtin);
+  assert.equal(c.actionState(builtin).label,c.storeText("install"));
+  await c.installApp(builtin);
+  assert.deepEqual(requests.slice(1),[["POST","/api/system/apps"]]);
+}
+
 async function main(){
+  await testLauncherLifecycle();
   const {context:c,node,timers} = createStore();
   const slowCloud = deferred();
   c.fetch = async (url)=>url==="/api/system/state"?response(system):url.startsWith("/api/system/apps/catalog")?slowCloud.promise:metadata(url);
