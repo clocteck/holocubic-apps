@@ -32,7 +32,7 @@ function createStore(language="zh-CN"){
     localStorage:{getItem:(k)=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:(k)=>storage.delete(k)},
     window:{location:{search:"?lang="+language,href:"http://device/apps/launcher/store-preview.html"},
       setTimeout:(callback,ms)=>{timers.set(++timerId,{callback,ms});return timerId;},
-      clearTimeout:(id)=>timers.delete(id),addEventListener(){},confirm:()=>true}
+      clearTimeout:(id)=>timers.delete(id),addEventListener(){}}
   });
   // Execute the real page and event bindings; tests control when loading starts.
   assert.equal(script.split("    loadCatalog(true);").length,2);

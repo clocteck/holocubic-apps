@@ -1840,7 +1840,6 @@
     async function uninstallApp(app){
       const removal = app && uninstallState(app);
       if(!removal || removal.disabled){return;}
-      if(!window.confirm((currentLanguage === "zh-CN" ? "确定卸载「" : "Uninstall ") + app.name + (currentLanguage === "zh-CN" ? "」吗？" : "?"))){return;}
       state.uninstalling.add(app.id);
       render();
       try{
