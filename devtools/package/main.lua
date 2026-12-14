@@ -8,7 +8,7 @@ end
 DEVTOOLS = {}
 local APP = DEVTOOLS
 
-APP.VERSION = "1.0.4"
+APP.VERSION = "1.0.6"
 APP.ROOT_PATH = "/sd"
 APP.APPS_PATH = "/sd/apps"
 APP.SERVICE_ID = "devtools"
@@ -1610,14 +1610,6 @@ function normalizeRelativePath(path){
   return parts.join("/");
 }
 function pathDepth(path){return String(path || "").split("/").filter(Boolean).length}
-function fileWebUrl(path){
-  const root = serverInfo.root_path || "/sd";
-  const text = String(path || "");
-  if(text === root) return "/";
-  const prefix = root.endsWith("/") ? root : root + "/";
-  const rel = text.startsWith(prefix) ? text.slice(prefix.length) : text.replace(/^\/+/, "");
-  return "/" + rel.split("/").filter(Boolean).map(encodeURIComponent).join("/");
-}
 function fileExt(name){
   const m = String(name || "").toLowerCase().match(/\.([a-z0-9_-]+)$/);
   return m ? m[1] : "";
@@ -1988,7 +1980,7 @@ async function downloadSelected(){
   }
   if(Number(selectedItem.size || 0) > Number(serverInfo.max_file_size || 0)) throw new Error("文件超过 " + fmtBytes(serverInfo.max_file_size) + " 传输上限");
   const a = document.createElement("a");
-  a.href = fileWebUrl(selectedItem.path);
+  a.href = "/api/system/fs/file?path=" + encodeURIComponent(selectedItem.path);
   a.download = selectedItem.name || "download.bin";
   a.rel = "noopener";
   document.body.appendChild(a);

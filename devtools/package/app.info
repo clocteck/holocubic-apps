@@ -21,4 +21,4 @@ description_zh_tw = 管理 SD 檔案與應用程式、執行程式碼並提供�
 description_zh_hant = 管理 SD 檔案與應用程式、執行程式碼並提供裝置除錯介面
 description_en = Manages SD files and apps, runs code, and provides device debugging APIs
 description_ja = SD ファイルとアプリの管理、コード実行、デバイスのデバッグ API を提供します
-version = 1.0.5
+version = 1.0.6
