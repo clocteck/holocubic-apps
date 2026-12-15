@@ -49,9 +49,7 @@ async function test(label,source){
   q("#volumePreview").value="83";await c.saveVolume();await first;
   assert.deepEqual(h.posts.slice(-2),[12,83],"serialized and last value wins");
   h.settle();
-  q("#timezonePreview").value="CST-8";q("#weatherLocationPreview").value="Ningbo";
-  q("#apModePreview").value="true";q("#brightnessPreview").value="60";q("#autostartPreview").value="";
-  await c.saveSettings();assert.equal(h.file().volume,83);assert.equal(h.file().custom.keep,true);
+  await c.saveSettings({timezone:"CST-8"});assert.equal(h.file().volume,83);assert.equal(h.file().custom.keep,true);
   h.fail(503);q("#volumePreview").value="99";await c.saveVolume();
   assert.equal(h.volume,83);assert.equal(h.toasts.at(-1).error,true);
   await c.loadVolume();assert.equal(c.state.volumeSupported,null,"temporary error is not legacy firmware");
@@ -101,10 +99,11 @@ async function testBrightness(label,source){
   assert.equal(h.toasts.at(-1).error,true,"failed writes are not reported as saved");
   c.api=upload;await c.saveBrightness();assert.equal(h.file().brightness,55);
   slider.value="22";slider.listeners.input();
-  q("#apModePreview").value="true";q("#autostartPreview").value="";
-  await c.saveSettings();
-  assert.equal(h.timers.size,0,"manual save cancels redundant auto-save");
-  assert.equal(h.file().brightness,22);
+  await c.saveSettings({ap_enabled:true});
+  assert.equal(h.timers.size,1,"other settings leave pending brightness saves intact");
+  await c.restoreSettings();
+  assert.equal(h.timers.size,0,"reset cancels redundant auto-save");
+  assert.equal(h.file().brightness,80);
   console.log("PASS "+label+": brightness debounce, release, field preservation, queue and save errors");
 }
 (async()=>{for(const [name,source] of sources){await test(name,source);await testBrightness(name,source)}})().catch(e=>{console.error(e);process.exitCode=1});
