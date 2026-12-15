@@ -309,7 +309,7 @@ function syncForm(s){
 }
 function live(s){
   const audio=s.config.fishing===1?"本次钓获 "+(s.caught||0)+" 条":micLabels[s.mic]||"声控待机";
-  byId("live").textContent="缸内 "+s.food+" 粒 · 已吃 "+s.eaten+" 粒 · "+audio+
+  byId("live").textContent="缸内 "+s.fish+" 条（上限 "+(s.breed_limit||20)+"）· 均成长 "+(s.growth_avg||0)+"% · 新生 "+(s.births||0)+" · 死亡 "+(s.deaths||0)+" · 粮 "+s.food+" · 吃 "+s.eaten+(s.play_dead?" · 装死":"")+(s.sleeping?" · 睡 "+s.sleeping:"")+(s.hungry?" · 饿 "+s.hungry:"")+" · "+audio+
     (s.config.style!==1 && s.fps ? " · "+s.fps+" FPS" : "");
   byId("live").title=(feedLabels[s.last_feed]?"上次投喂："+feedLabels[s.last_feed]+" · ":"")+"RMS "+s.rms;
 }

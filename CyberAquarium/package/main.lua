@@ -115,7 +115,9 @@ local function draw_fish(fish, now, target, x, y)
   local kind = fish.species
   if not x then x,y=tank.angling:position(fish,now) end
   if tank.config.style==4 then
-    neon.fish(target or canvas,fish,now,x,y)
+    local scale=fish.scale
+    if scale and math.abs(scale-1)<0.001 then scale=nil end
+    neon.fish(target or canvas,fish,now,x,y,scale)
     return
   end
   if fish.id=="jelly" then
@@ -190,12 +192,90 @@ end
 local function draw_line_catch()
   local r=tank.angling
   if r.phase~="lift" then return end
+  local scale=r.scale*(r.fish.scale or 1)
   if neon then
-    neon.fish(canvas,r.fish,r.started,r.air_x,r.air_y,r.scale)
+    if math.abs(scale-1)<0.001 then scale=nil end
+    neon.fish(canvas,r.fish,r.started,r.air_x,r.air_y,scale)
     return
   end
   lv_canvas_draw_img(canvas,math.floor(r.air_x-52+.5),math.floor(r.air_y-28+.5),{canvas_id=catch_canvas},
-    {zoom=math.floor(256*r.scale+.5),pivot={x=52,y=28},antialias=true})
+    {zoom=math.floor(256*scale+.5),pivot={x=52,y=28},antialias=true})
+end
+
+local fish_canvas
+local function ensure_fish_canvas()
+  if not fish_canvas then
+    fish_canvas=assert(lv_canvas_create(root,104,56,LV_IMG_CF_TRUE_COLOR_CHROMA_KEYED))
+    lv_obj_set_pos(fish_canvas,-110,0)
+    lv_obj_add_flag(fish_canvas,LV_OBJ_FLAG_HIDDEN)
+  end
+end
+
+local function draw_scaled_fish(fish, now)
+  local scale=fish.scale or 1
+  local flip=fish.belly_up
+  if scale>=0.995 and not flip then
+    draw_fish(fish, now)
+    return
+  end
+  ensure_fish_canvas()
+  lv_canvas_frame_begin(fish_canvas)
+  lv_canvas_fill_bg(fish_canvas,0,255)
+  draw_fish(fish, now, fish_canvas, 52, 28)
+  lv_canvas_frame_end(fish_canvas)
+  local x,y=fish.x,fish.y
+  if tank.angling then x,y=tank.angling:position(fish,now) end
+  local options={zoom=math.floor(256*scale+.5),pivot={x=52,y=28},antialias=true}
+  if flip then options.angle=1800 end
+  lv_canvas_draw_img(canvas,math.floor(x-52+.5),math.floor(y-28+.5),
+    {canvas_id=fish_canvas},options)
+end
+
+local function draw_heart(cx, cy, opacity)
+  local pts={cx,cy+4, cx-5,cy-1, cx-5,cy-4, cx-3,cy-6, cx,cy-3,
+    cx+3,cy-6, cx+5,cy-4, cx+5,cy-1, cx,cy+4}
+  for i=1,#pts do pts[i]=math.floor(pts[i]+0.5) end
+  lv_canvas_draw_line(canvas,pts,#pts//2,{color=0xFF5C8A,width=2,opa=opacity})
+end
+
+local function draw_fish_state(fish, now)
+  if fish.dying then return end
+  local kind=fish.species
+  local scale=fish.scale or 1
+  local x,y=fish.x,fish.y
+  if tank.angling then x,y=tank.angling:position(fish,now) end
+  local top=y-kind.half_height*scale-13
+  if fish.sleeping or tank.play_dead then
+    local count=1+math.floor((now*2+(fish.phase or 0))%3)
+    local left=math.max(tank.left,math.min(tank.right-26,x+2))
+    draw(left, top, string.rep("z",count), 0xBFE8FF)
+    return
+  end
+  local bonk=fish.bonk and now<fish.bonk
+  if fish.heart_until and now<fish.heart_until then
+    local remain=fish.heart_until-now
+    local alpha=math.floor(255*math.min(1,remain/Aquarium.heart_fade))
+    if alpha>0 then
+      local cx=math.max(tank.left+6,math.min(tank.right-6,x))
+      draw_heart(cx,top-(bonk and 16 or 4),alpha)
+    end
+  end
+  if bonk then
+    local left=math.max(tank.left,math.min(tank.right-34,x-14))
+    draw(left, top, "bonk", 0xFFB347)
+  end
+end
+
+local function draw_eggs(now)
+  for _, egg in ipairs(tank.eggs or {}) do
+    local x = math.floor(egg.x + 0.5)
+    local y = math.floor(egg.y + 0.5)
+    local pulse = 0.5 + 0.5 * math.sin(now * 2.2 + (egg.phase or 0))
+    lv_canvas_draw_arc(canvas, x, y, 4, 0, 360, 0xFFCF8A,
+      math.floor(70 + 55 * pulse), 1)
+    lv_canvas_draw_arc(canvas, x, y, 2, 0, 360, 0xFFE6B5, 235, 2)
+    lv_canvas_draw_arc(canvas, x - 1, y - 1, 1, 0, 360, 0xFFF7E6, 255, 1)
+  end
 end
 
 local function render(first)
@@ -215,9 +295,9 @@ local function render(first)
     end
   end
   prepare_line_art(now)
+  if not font then font=assert(lv_font_load(directory .. "/aquarium-ascii.bin")) end
   if tank.config.style==1 then
     if #tank.plants>0 and not draw_plant then draw_plant=dofile(directory.."/plants.lua") end
-    if not font then font=assert(lv_font_load(directory .. "/aquarium-ascii.bin")) end
     if tank.config.x_tail>0 and not xtail_font then xtail_font=assert(lv_font_load(directory .. "/x-tail.bin")) end
     if tank.config.plume>0 and not plume_font then plume_font=assert(lv_font_load(directory .. "/plume-small.bin")) end
   end
@@ -225,6 +305,8 @@ local function render(first)
   lv_canvas_frame_begin(canvas)
   if Aquarium.uses_reef(tank.config.style) then
     reef:draw(canvas,tank)
+    draw_eggs(now)
+    for _, fish in ipairs(tank.fish) do draw_fish_state(fish, now) end
     if tank.config.fishing==1 then tank.angling:draw(canvas,tank) end
     lv_canvas_frame_end(canvas)
     return
@@ -257,12 +339,17 @@ local function render(first)
 
   for i = 1, tank.config.crabs do crab(i, now) end
 
+  draw_eggs(now)
   for _, fish in ipairs(tank.fish) do
-    draw_fish(fish, now)
+    if tank.config.style==1 then draw_scaled_fish(fish, now) else draw_fish(fish, now) end
     if fish.spark > now then
       draw(fish.spark_x-4, fish.spark_y-10, "*", 0xFFECA2)
     end
   end
+  for _, fish in ipairs(tank.dying or {}) do
+    if tank.config.style==1 then draw_scaled_fish(fish, now) else draw_fish(fish, now) end
+  end
+  for _, fish in ipairs(tank.fish) do draw_fish_state(fish, now) end
   if neon then neon.buddies(canvas,tank,now) end
   draw_line_catch()
   for _, pellet in ipairs(tank.food) do
@@ -290,6 +377,7 @@ local function stop()
   app.on("imu", nil)
   lv_obj_del(canvas)
   if catch_canvas then lv_obj_del(catch_canvas) end
+  if fish_canvas then lv_obj_del(fish_canvas) end
   release_jelly()
   if reef then reef:trim() end
   if plume_font then lv_font_free(plume_font) end
