@@ -1,0 +1,15 @@
+name = 星雪粒子钟
+name_zh = 星雪粒子钟
+name_zh_cn = 星雪粒子钟
+name_en = Starry Snow Clock
+entry = main.lua
+kind = app
+icon = main.png
+category = clock
+catalog_scope = community
+author = Bigbear1025
+version = 0.1.2
+description = 雪花变成圣诞树，光鸟飞进点阵时钟。同时显示北京与圣何塞时间，按 HOME 退出。
+description_zh = 雪花变成圣诞树，光鸟飞进点阵时钟。同时显示北京与圣何塞时间，按 HOME 退出。
+description_zh_cn = 雪花变成圣诞树，光鸟飞进点阵时钟。同时显示北京与圣何塞时间，按 HOME 退出。
+description_en = Beijing and San Jose time with a winter particle display. Chinese clock labels. Press HOME to exit.
