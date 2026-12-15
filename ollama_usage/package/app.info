@@ -1,5 +1,6 @@
 name = Ollama Usage
 kind = app
+catalog_scope = community
 entry = main.lua
 icon = main.png
 description = Ollama Cloud usage monitor
