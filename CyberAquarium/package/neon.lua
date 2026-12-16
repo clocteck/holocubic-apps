@@ -669,6 +669,7 @@ end)()
     end
     local key=f.id..(f.facing>0 and "-r" or "-l")..pose
     local w,h=f.species.half_width,f.species.half_height
+    local flip=f.belly_up
     local front=false
     if f.stroke then
       local side=f.face>=0 and "-r" or "-l"
@@ -689,7 +690,9 @@ end)()
       key=key.."-t"..f.tilt
       w,h=18,18
     end
+    if flip and not scale then scale=1 end
     local options=scale and {zoom=math.floor(256*scale+.5),pivot={x=math.floor(w),y=math.floor(h)},antialias=true}
+    if options and flip then options.angle=1800 end
     local left,top=math.floor(x-w),math.floor(y-h)
     if f.id=="starfish" or f.id=="snail" then
       draw_floor(canvas,key,left,top)
@@ -705,9 +708,11 @@ end)()
       local dx=(front and .5 or (facing>=0 and .86 or .14))*(2*w-1)
       local dy=(front and .16 or .25)*(2*h-1)+1
       local zoom=options and options.zoom/256 or 1
-      local cx=left+math.floor(w)+(dx-math.floor(w))*zoom
-      local cy=top+math.floor(h)+(dy-math.floor(h))*zoom
+      local sign=flip and -1 or 1
+      local cx=left+math.floor(w)+(dx-math.floor(w))*zoom*sign
+      local cy=top+math.floor(h)+(dy-math.floor(h))*zoom*sign
       local lamp_options=scale and {zoom=options.zoom,pivot={x=16,y=16},antialias=true}
+      if lamp_options and flip then lamp_options.angle=1800 end
       lv_canvas_draw_img(canvas,math.floor(cx+.5)-16,math.floor(cy+.5)-16,sprite("lure"..level,33,33),lamp_options)
     end
     -- The antenna and facial strokes must stay in front of their halo.

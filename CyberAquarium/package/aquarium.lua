@@ -146,6 +146,51 @@ local appetites = {
   {notice=0, pursuit=1.70, pause=0.45}
 }
 local feed_cooldown = 2.5
+-- Breeding: each eaten pellet can produce a fry. A full tank replaces a
+-- random existing fish with the newborn, but never drops below two fish.
+local breed_limit = 20
+local breed_chance = 0.20
+local breed_cooldown = 2.0
+local min_population = 2
+Aquarium.breed_limit = breed_limit
+Aquarium.breed_chance = breed_chance
+Aquarium.min_population = min_population
+local growth_min, growth_max = 20, 100
+local scale_min, scale_max = 0.60, 1.00
+local growth_start_min, growth_start_max = 45, 80
+local growth_gain_min, growth_gain_max = 1, 4
+local satiety_max = 100
+local satiety_start_min, satiety_start_max = 80, 100
+local satiety_gain_min, satiety_gain_max = 12, 22
+local satiety_decay = 0.20
+local hunger_threshold = 30
+local growth_decay = 0.08
+local starvation_death_delay = 300
+local play_dead_delay = 600
+local sleep_interval_min, sleep_interval_max = 25, 90
+local sleep_min, sleep_max = 5, 12
+local temper_chance = 0.35
+local dash_interval_min, dash_interval_max = 8, 18
+local dash_time = 1.6
+local bonk_time = 0.9
+local natural_death_min, natural_death_max = 1200, 3600
+local heart_min, heart_max = 2.0, 4.0
+local heart_fade = 0.8
+local heart_interval_min, heart_interval_max = 6, 14
+local happy_satiety, happy_growth = 70, 70
+local death_flip_time = 0.6
+local death_rise_speed = 18
+local death_hold_time = 1.2
+local egg_hatch_time = 180
+Aquarium.growth_min, Aquarium.growth_max = growth_min, growth_max
+Aquarium.satiety_max = satiety_max
+Aquarium.hunger_threshold = hunger_threshold
+Aquarium.play_dead_delay = play_dead_delay
+Aquarium.heart_fade = heart_fade
+Aquarium.death_flip_time = death_flip_time
+Aquarium.death_rise_speed = death_rise_speed
+Aquarium.death_hold_time = death_hold_time
+Aquarium.egg_hatch_time = egg_hatch_time
 local intervals = {[-1]=true, [0]=true, [15]=true, [30]=true, [60]=true, [120]=true, [300]=true}
 
 function Aquarium.valid(c)
@@ -288,6 +333,100 @@ local function stock_floor(tank,c)
     end
   end
 end
+
+-- Describe the parts of a config that decide which fish are initially stocked.
+-- A settings save that only changes scenery, feeding or sound keeps the live
+-- population, including fish born or lost since the app started.
+local function stock_signature(c)
+  local parts = {c.style}
+  if c.style == 2 then
+    for i = 1, 6 do
+      parts[#parts + 1] = (c["reef_count" .. i] or 0) .. ":" .. (c["reef_slot" .. i] or 0)
+    end
+  elseif c.style == 3 then
+    for i = 1, 8 do parts[#parts + 1] = c["chibi" .. i] or 0 end
+  else
+    for _, id in ipairs(fish_order) do parts[#parts + 1] = c[id] or 0 end
+    if c.style == 4 then parts[#parts + 1] = c.seahorse or 0 end
+  end
+  return table.concat(parts, ",")
+end
+
+local function growth_scale(growth)
+  return scale_min + (scale_max - scale_min) *
+    clamp((growth - growth_min) / (growth_max - growth_min), 0, 1)
+end
+
+local function init_fish_state(fish, now, growth, reset)
+  if reset or fish.growth == nil then
+    fish.growth = growth or math.random(growth_start_min, growth_start_max)
+  end
+  if reset or fish.satiety == nil then
+    fish.satiety = math.random(satiety_start_min, satiety_start_max)
+  end
+  if reset then fish.starve_for = 0 end
+  fish.starve_for = fish.starve_for or 0
+  if reset or fish.death_at == nil then
+    fish.death_at = now + math.random(natural_death_min, natural_death_max)
+  end
+  if reset or fish.temper == nil then
+    fish.temper = math.random() < temper_chance
+  end
+  if reset or fish.sleeping == nil then fish.sleeping = false end
+  if reset then fish.sleep_until = 0 end
+  fish.sleep_until = fish.sleep_until or 0
+  if reset or fish.next_sleep == nil then
+    fish.next_sleep = now + math.random(sleep_interval_min, sleep_interval_max)
+  end
+  if reset then fish.dash_until = 0 end
+  fish.dash_until = fish.dash_until or 0
+  if reset or fish.dash_dir == nil then fish.dash_dir = fish.direction or 1 end
+  fish.dash_dir = fish.dash_dir or fish.direction or 1
+  if reset or fish.next_dash == nil then
+    fish.next_dash = now + math.random(dash_interval_min, dash_interval_max)
+  end
+  if reset then
+    fish.bonk, fish.next_bonk = 0, 0
+  end
+  fish.bonk = fish.bonk or 0
+  fish.next_bonk = fish.next_bonk or 0
+  if reset then
+    fish.heart_until, fish.belly_up, fish.dying = 0, false, false
+  end
+  fish.heart_until = fish.heart_until or 0
+  fish.belly_up = fish.belly_up or false
+  fish.dying = fish.dying or false
+  if reset or fish.next_heart == nil then
+    fish.next_heart = now + math.random(heart_interval_min, heart_interval_max)
+  end
+  fish.scale = growth_scale(fish.growth)
+  return fish
+end
+
+local function remove_fish(tank, fish, reason, now)
+  for i = #tank.fish, 1, -1 do
+    if tank.fish[i] == fish then table.remove(tank.fish, i); break end
+  end
+  for i = #tank.stock, 1, -1 do
+    if tank.stock[i] == fish then table.remove(tank.stock, i); break end
+  end
+  if tank.angling and tank.angling.fish == fish then tank.angling:reset() end
+  fish.dying = true
+  fish.belly_up = true
+  fish.dying_at = now or tank.time or 0
+  fish.dying_x, fish.dying_y = fish.x, fish.y
+  fish.dying_arrived_at = nil
+  fish.dying_reason = reason
+  fish.target, fish.vx, fish.vy = nil, 0, 0
+  fish.sleeping, fish.entering = false, nil
+  fish.dash_until, fish.spark, fish.heart_until, fish.bonk = 0, 0, 0, 0
+  tank.dying = tank.dying or {}
+  tank.dying[#tank.dying + 1] = fish
+  tank.deaths = (tank.deaths or 0) + 1
+  print(string.format("[Aquarium] fish died (%s); fish=%d deaths=%d",
+    reason or "unknown", #tank.fish, tank.deaths))
+end
+
 -- The visible span is x=7..313, with a spring every six display pixels.
 local water_nodes=52
 local function new_water()
@@ -335,17 +474,35 @@ end
 function Aquarium:configure(c)
   assert(Aquarium.valid(c))
   Aquarium.apply_presets(c)
-  self.fish=self.stock or self.fish
-  if self.config and self.config.style~=c.style then
-    self.fish=self.angling and self.angling:switch_style(self,self.config.style,c.style) or {}
-    self.bubbles,self.food,self.pours={},{},{}
-    self.next_bubble=self.time
+  local previous = self.config
+  local stock_changed = not previous or previous.style ~= c.style
+    or stock_signature(previous) ~= stock_signature(c)
+  self.fish = self.stock or self.fish
+  if stock_changed then
+    self.dying = {}
+    self.eggs = {}
+    if previous and previous.style ~= c.style then
+      self.fish = self.angling and self.angling:switch_style(self, previous.style, c.style) or {}
+      self.bubbles, self.food, self.pours = {}, {}, {}
+      self.next_bubble = self.time
+      self.dying = {}
+    end
+    if Aquarium.uses_reef(c.style) then self.reef:stock(self, c) else stock_lines(self, c) end
+  elseif Aquarium.uses_reef(c.style) then
+    self.reef:refresh(self, c)
   end
-  if Aquarium.uses_reef(c.style) then self.reef:stock(self,c) else stock_lines(self,c) end
   stock_floor(self,c)
   self.stock,self.fish=self.fish,{}
   for _,f in ipairs(self.stock) do
     if not f.respawn_at then self.fish[#self.fish+1]=f end
+  end
+  for _,f in ipairs(self.stock) do init_fish_state(f, self.time) end
+  local has_temper = false
+  for _,f in ipairs(self.fish) do
+    if f.temper then has_temper = true; break end
+  end
+  if not has_temper and #self.fish > 0 then
+    self.fish[math.random(#self.fish)].temper = true
   end
   if not self.config or self.config.fishing~=c.fishing or self.config.interval~=c.interval then
     self.next_feed=c.fishing==1 and math.huge or next_feed(self.time,c.interval)
@@ -392,7 +549,9 @@ function Aquarium.new(config,reef)
     reef=reef, fish={}, food={}, pours={}, plants={}, bubbles={}, time=0, target_x=0, target_y=0,
     flow_x=0, flow_y=0, wave=0, slosh=0, kick_x=0, kick_y=0,
     impulse_time=-1, fed_at=-10, next_bite=0, next_bubble=0, bubble_turn=0,
-    feeds=0, eaten=0, last_feed="none", still_for=0, neutral_roll=0, neutral_pitch=0
+    feeds=0, eaten=0, births=0, deaths=0, birth_serial=0, next_birth=0, birth_queue={},
+    last_feed="none", still_for=0, neutral_roll=0, neutral_pitch=0,
+    play_dead=false, last_interaction=0, dying={}, eggs={}
   }, Aquarium)
   self:configure(config or Aquarium.defaults)
   return self
@@ -486,6 +645,17 @@ function Aquarium:feed(now, reason)
   local range = portions[self.config.portion]
   local available = math.min(range[2],36-used)
   if available < range[1] then return false end
+  local was_dead = self.play_dead
+  if was_dead then
+    self.play_dead = false
+    for _,f in ipairs(self.fish) do
+      f.sleeping, f.sleep_until = false, 0
+      f.sleep_y = nil
+      f.belly_up = false
+      f.next_sleep = now + math.random(sleep_interval_min, sleep_interval_max)
+    end
+  end
+  if was_dead or reason ~= "auto" then self.last_interaction = now end
   local count, span = math.random(range[1],available), 50
   local pour = {
     left=math.random(self.left+8,self.right-span-8), span=span, count=count, emitted=0,
@@ -537,7 +707,8 @@ local function assign_food(tank, now)
   local available = 0
   for _, fish in ipairs(tank.fish) do
     fish.target = nil
-    if not fish.entering and now >= fish.next_bite then available = available + 1 end
+    if not fish.entering and not fish.sleeping and not tank.play_dead and
+       now >= fish.next_bite then available = available + 1 end
   end
   for _, pellet in ipairs(tank.food) do
     if available == 0 then break end
@@ -545,7 +716,8 @@ local function assign_food(tank, now)
       local closest, best, facing = nil, math.huge, 1
       for _, f in ipairs(tank.fish) do
         local within_reach=f.id~="seahorse" or (abs(pellet.x-f.x)<44 and abs(pellet.y-f.y)<49)
-        if not f.entering and not f.target and now >= f.next_bite and within_reach then
+        if not f.entering and not f.sleeping and not tank.play_dead and
+           not f.target and now >= f.next_bite and within_reach then
           local w = f.species.half_width
           local side = pellet.x >= f.x and 1 or -1
           local nose = mouth_offset(f)
@@ -785,7 +957,8 @@ local function keep_apart(tank, dt)
       local height = a.species.half_height + b.species.half_height
       local gap_x = (passing and width*0.88 or width+6) - abs(dx)
       local gap_y = (passing and height*0.75 or height+6) - abs(dy)
-      if gap_x > 0 and gap_y > 0 and not a.entering and not b.entering then
+      if gap_x > 0 and gap_y > 0 and not a.entering and not b.entering and
+         not a.sleeping and not b.sleeping and not tank.play_dead then
         local left, right = a, b
         if dx < 0 then left, right = b, a end
         local upper, lower = a, b
@@ -812,7 +985,114 @@ local function min_fish_y(tank, fish)
   return surface+kind.half_height+4
 end
 
+local function clear_net(fish)
+  fish.net_held, fish.net_owner, fish.net_rest, fish.fold, fish.fold_target = nil, nil, nil, nil, nil
+end
+
+local function make_fry(tank, parent, now, base_x, base_y)
+  local kind = parent.species
+  local side = math.random(2) == 1 and 1 or -1
+  local x = clamp((base_x or parent.x) - side * math.min(kind.half_width, 24) * 0.5 + math.random(-4, 4),
+    tank.left + kind.half_width, tank.right - kind.half_width)
+  local y = clamp((base_y or parent.y) + math.random(-8, 8), min_fish_y(tank, {species = kind, x = x}),
+    tank.bottom - kind.half_height - 2)
+  local baby = {}
+  for k, v in pairs(parent) do baby[k] = v end
+  baby.target, baby.entering, baby.respawn_at = nil, nil, nil
+  baby.following, baby.bite_side = nil, nil
+  clear_net(baby)
+  baby.x, baby.y = x, y
+  baby.direction, baby.facing, baby.face = side, side, side
+  baby.vx = side * math.max(12, (parent.cruise_speed or parent.speed or 20) * 0.5)
+  baby.vy = 0
+  baby.speed = parent.cruise_speed or parent.speed or 20
+  baby.cruise_speed = baby.speed
+  baby.depth, baby.home_depth, baby.home_x = y, y, x
+  baby.next_course = now + math.random(20, 65) / 10
+  baby.phase, baby.spark, baby.next_bite = math.random() * tau, 0, 0
+  baby.stroke = 0
+  if parent.turn_step then baby.turn_step = 3 * side end
+  if tank.config.style == 2 or tank.config.style == 3 then
+    tank.birth_serial = tank.birth_serial + 1
+    baby.id = tostring(parent.id) .. "~" .. tank.birth_serial
+  end
+  init_fish_state(baby, now, growth_min + math.random(0, 10), true)
+  return baby
+end
+
+function Aquarium:birth(parent, now)
+  if not parent or not parent.species then return false end
+  self.eggs = self.eggs or {}
+  -- Eggs reserve places in the population limit. At the cap, an existing fish
+  -- is replaced while the final two fish are never removed.
+  while #self.fish + #self.eggs >= breed_limit do
+    if #self.fish <= min_population then return false end
+    remove_fish(self, self.fish[math.random(#self.fish)], "cap", now)
+  end
+  local kind = parent.species
+  local floor_y = self.bottom - 4
+  local base_x = clamp(parent.x + math.random(-8, 8),
+    self.left + kind.half_width, self.right - kind.half_width)
+  local start_y = math.min(floor_y,
+    parent.y + kind.half_height * (parent.scale or 1) * 0.7 + math.random(0, 4))
+  self.eggs[#self.eggs + 1] = {
+    kind = "egg",
+    x = base_x,
+    base_x = base_x,
+    y = start_y,
+    floor_y = floor_y,
+    vy = math.random(18, 26),
+    resting = start_y >= floor_y - 0.001,
+    laid_at = now,
+    hatch_at = now + egg_hatch_time,
+    parent = parent,
+    phase = math.random() * tau
+  }
+  self.next_birth = now + breed_cooldown
+  print(string.format("[Aquarium] egg laid; eggs=%d", #self.eggs))
+  return true
+end
+
+local function update_eggs(tank, now, dt)
+  local eggs = tank.eggs
+  if not eggs or #eggs == 0 then return end
+  for i = #eggs, 1, -1 do
+    local egg = eggs[i]
+    if not egg.resting then
+      local floor_y = egg.floor_y or (tank.bottom - 4)
+      local base_x = egg.base_x or egg.x
+      egg.y = math.min(floor_y, egg.y + (egg.vy or 20) * dt)
+      egg.x = base_x + math.sin(now * 2.8 + (egg.phase or 0)) * 1.5
+      if egg.y >= floor_y - 0.001 then
+        egg.y = floor_y
+        egg.x = base_x
+        egg.resting = true
+      end
+    end
+    if now >= egg.hatch_at then
+      table.remove(eggs, i)
+      local parent = egg.parent
+      if parent and parent.species then
+        local kind = parent.species
+        local baby = make_fry(tank, parent, now, egg.x,
+          tank.bottom - kind.half_height - 6)
+        while #tank.fish + #tank.eggs >= breed_limit do
+          if #tank.fish <= min_population then break end
+          remove_fish(tank, tank.fish[math.random(#tank.fish)], "cap", now)
+        end
+        tank.fish[#tank.fish + 1] = baby
+        tank.stock[#tank.stock + 1] = baby
+        tank.births = (tank.births or 0) + 1
+        baby.spark, baby.spark_x, baby.spark_y = now + 0.9, baby.x, baby.y - 10
+        print(string.format("[Aquarium] egg hatched; fish=%d births=%d",
+          #tank.fish, tank.births))
+      end
+    end
+  end
+end
+
 local function bite_near_mouth(tank, fish, now)
+  if tank.play_dead or fish.sleeping then return end
   if now < fish.next_bite or now < tank.next_bite then return end
   local mouth_x = fish.x + fish.facing*mouth_offset(fish)
   local max_y = tank.bottom-fish.species.half_height-2
@@ -827,6 +1107,19 @@ local function bite_near_mouth(tank, fish, now)
         tank.next_bite = now + 0.45*tank.appetite.pause
         tank.eaten = tank.eaten+1
         table.remove(tank.food,i)
+        fish.satiety = math.min(satiety_max,
+          (fish.satiety or satiety_max) + math.random(satiety_gain_min, satiety_gain_max))
+        fish.growth = math.min(growth_max,
+          (fish.growth or growth_min) + math.random(growth_gain_min, growth_gain_max))
+        fish.starve_for = 0
+        fish.scale = growth_scale(fish.growth)
+        fish.heart_until = math.max(fish.heart_until or 0,
+          now + math.random(heart_min, heart_max))
+        if tank.config.fishing ~= 1 and now >= tank.next_birth and
+           math.random() < breed_chance then
+          tank.next_birth = now + breed_cooldown
+          tank.birth_queue[#tank.birth_queue + 1] = fish
+        end
         return
       end
     end
@@ -926,6 +1219,101 @@ local function swim_fallback(vx,vy,face,cycle,gx,gy,cruise,agile,arc,dt)
   return smooth(vx,drive,2.7+2.2*agile,dt),smooth(vy,gy+arc*(1-broadside),3.8,dt),face,cycle
 end
 
+local function update_vitals(tank, now, delta)
+  if not tank.play_dead and #tank.fish > 0 and
+     now - (tank.last_interaction or 0) >= play_dead_delay then
+    tank.play_dead = true
+    for _,f in ipairs(tank.fish) do
+      f.sleeping, f.sleep_y, f.target, f.vx, f.vy = false, nil, nil, 0, 0
+    end
+    print("[Aquarium] fish play dead")
+  end
+  for i = #tank.fish, 1, -1 do
+    local fish = tank.fish[i]
+    if fish.growth == nil or fish.scale == nil then init_fish_state(fish, now) end
+    local satiety = math.max(0, (fish.satiety or satiety_max) - satiety_decay * delta)
+    fish.satiety = satiety
+    if fish.starve_for == nil then fish.starve_for = 0 end
+    if satiety <= 0 then
+      fish.starve_for = fish.starve_for + delta
+    else
+      fish.starve_for = 0
+    end
+    if satiety < hunger_threshold then
+      fish.growth = math.max(growth_min, fish.growth - growth_decay * delta)
+    end
+    fish.scale = growth_scale(fish.growth)
+    if fish.sleeping then
+      fish.sleep_y = fish.sleep_y or fish.y
+      if now >= (fish.sleep_until or 0) then
+        fish.sleeping = false
+        fish.sleep_y = nil
+      end
+    elseif not tank.play_dead and not fish.entering and tank.config.fishing ~= 1 and
+           now >= (fish.next_sleep or 0) then
+      fish.sleeping = true
+      fish.sleep_y = clamp(fish.y, min_fish_y(tank, fish),
+        tank.bottom - fish.species.half_height - 2)
+      fish.sleep_until = now + math.random(sleep_min, sleep_max)
+      fish.next_sleep = now + math.random(sleep_interval_min, sleep_interval_max)
+    end
+    if not tank.play_dead and not fish.sleeping and now >= (fish.next_heart or 0) then
+      if fish.satiety >= happy_satiety or fish.growth >= happy_growth then
+        fish.heart_until = math.max(fish.heart_until or 0,
+          now + math.random(heart_min, heart_max))
+      end
+      fish.next_heart = now + math.random(heart_interval_min, heart_interval_max)
+    end
+    fish.belly_up = tank.play_dead and not fish.entering
+    if fish.temper and not tank.play_dead and not fish.sleeping and
+       now >= (fish.next_dash or 0) then
+      fish.dash_dir = fish.x < (tank.left + tank.right) * 0.5 and -1 or 1
+      fish.dash_until = now + dash_time
+      fish.next_dash = now + math.random(dash_interval_min, dash_interval_max)
+    end
+    if fish.starve_for >= starvation_death_delay then
+      if #tank.fish > min_population then remove_fish(tank, fish, "starve", now) end
+    elseif now >= (fish.death_at or math.huge) then
+      if #tank.fish > min_population then
+        remove_fish(tank, fish, "random", now)
+      else
+        fish.death_at = now + math.random(natural_death_min, natural_death_max)
+      end
+    end
+  end
+end
+
+local function update_dying(tank, now, dt)
+  local list = tank.dying
+  if not list or #list == 0 then return end
+  for i = #list, 1, -1 do
+    local fish = list[i]
+    local age = now - (fish.dying_at or 0)
+    local x = fish.dying_x or fish.x
+    local half = fish.species.half_height * (fish.scale or 1)
+    local target_y = tank:surface(x) - half * 0.5
+    fish.x = x
+    if age < death_flip_time then
+      fish.y = (fish.dying_y or fish.y) + math.sin(age * 8) * 0.6
+    elseif not fish.dying_arrived_at then
+      if fish.y > target_y then
+        fish.y = math.max(target_y, fish.y - death_rise_speed * dt)
+      else
+        fish.y = target_y
+      end
+      if fish.y <= target_y + 0.01 then
+        fish.y = target_y
+        fish.dying_arrived_at = now
+      end
+    else
+      fish.y = target_y + math.sin(now * 2 + (fish.phase or 0)) * 0.6
+      if now - fish.dying_arrived_at >= death_hold_time then
+        table.remove(list, i)
+      end
+    end
+  end
+end
+
 function Aquarium:step(now, dt, elapsed)
   self.time = now
   if self.angling and self.angling.has_absences then self.angling:restock(self,now) end
@@ -938,6 +1326,9 @@ function Aquarium:step(now, dt, elapsed)
   if self.neon_water then step_water(self,dt) end
   advance_pours(self, now)
   if now >= self.next_feed then self:feed(now, "auto") end
+  update_vitals(self, now, elapsed or dt)
+  update_dying(self, now, dt)
+  update_eggs(self, now, dt)
 
   for i = #self.food, 1, -1 do
     local pellet = self.food[i]
@@ -974,6 +1365,10 @@ function Aquarium:step(now, dt, elapsed)
   for _, fish in ipairs(self.fish) do
     local kind = fish.species
     local left, right = self.left + kind.half_width, self.right - kind.half_width
+    if (self.play_dead or fish.sleeping) and not fish.entering then
+      fish.vx, fish.vy = 0, 0
+      fish.target = nil
+    else
     local pellet = fish.target
     local vx = fish.speed * (fish.direction + self.flow_x * 0.68)
     local depth = fish.depth + sin(now * 0.85 + fish.phase) * 10
@@ -989,6 +1384,10 @@ function Aquarium:step(now, dt, elapsed)
       local pursuit=self.appetite.pursuit*(pellet==angling and 0.88 or 1)
       vx = pursuit*clamp((aim_x - fish.x)*3.2, -62, 62) + self.flow_x*5
       vy = pursuit*clamp((pellet.y - (kind.mouth_y or 0) - fish.y)*2.9, -52, 52) + self.flow_y*5
+    end
+    if fish.dash_until and now < fish.dash_until then
+      vx = fish.dash_dir * 95
+      fish.direction = fish.dash_dir
     end
     if self.config.style==4 and agility[fish.id] then
       local advance=self.swim_advance or swim_fallback
@@ -1014,11 +1413,33 @@ function Aquarium:step(now, dt, elapsed)
       fish.x=fish.x+fish.vx*dt
       if (side==1 and fish.x>=left) or (side==-1 and fish.x<=right) then fish.entering=nil end
     else
-      fish.x = clamp(fish.x + fish.vx * dt, left, right)
+      local next_x = fish.x + fish.vx * dt
+      if fish.temper and now >= (fish.next_bonk or 0) and
+         (next_x <= left or next_x >= right) then
+        fish.bonk = now + bonk_time
+        fish.next_bonk = now + math.random(dash_interval_min, dash_interval_max)
+        fish.dash_until = 0
+      end
+      fish.x = clamp(next_x, left, right)
     end
-    fish.min_y = min_fish_y(self, fish)
+    end
     fish.bounded_x = fish.x
-    fish.y = clamp(fish.y + fish.vy * dt, fish.min_y, self.bottom - kind.half_height - 2)
+    local sleeping = fish.sleeping and not fish.entering
+    local playing_dead = self.play_dead and not fish.entering
+    if sleeping then
+      local anchor = fish.sleep_y or fish.y
+      fish.y = anchor + math.sin(now * 1.6 + fish.phase) * 1.2
+      fish.min_y = min_fish_y(self, fish)
+    elseif playing_dead then
+      local scale = fish.scale or 1
+      local target_y = self:surface(fish.x) + kind.half_height * scale * 0.5
+        + math.sin(now * 1.5 + fish.phase) * 1.2
+      fish.y = fish.y + (target_y - fish.y) * math.min(dt * 2.4, 1)
+      fish.min_y = target_y - 4
+    else
+      fish.min_y = min_fish_y(self, fish)
+      fish.y = clamp(fish.y + fish.vy * dt, fish.min_y, self.bottom - kind.half_height - 2)
+    end
 
   end
 
@@ -1030,7 +1451,20 @@ function Aquarium:step(now, dt, elapsed)
       fish.min_y = min_fish_y(self,fish)
       fish.y = math.max(fish.y,fish.min_y)
     end
-    if not fish.entering then bite_near_mouth(self,fish,now) end
+    if not fish.entering and not fish.sleeping and not self.play_dead then
+      bite_near_mouth(self,fish,now)
+    end
+  end
+  if #self.birth_queue > 0 then
+    local queue = self.birth_queue
+    self.birth_queue = {}
+    for _, parent in ipairs(queue) do
+      local alive = false
+      for _, fish in ipairs(self.fish) do
+        if fish == parent then alive = true; break end
+      end
+      if alive then self:birth(parent, now) end
+    end
   end
   if Aquarium.uses_reef(self.config.style) then
     self.reef:animate(self,dt)
