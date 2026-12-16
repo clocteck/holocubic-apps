@@ -10,6 +10,8 @@
   header div { flex: 1 }
   img { width: 54px; height: 54px; border: 1px solid #284943; border-radius: 8px }
   h1 { font-size: 17px; line-height: 1.2; margin: 0 }
+  h2 { font-size: 16px; margin: 18px 0 4px }
+  .credit { font-size: 13px; color: #9ac6bc; margin: 0 }
   header p { color: #9ac6bc; margin: 4px 0 0 }
   button { background: #000; color: #a5e9dc; border: 1px solid #40655f; border-radius: 4px; padding: 5px 8px }
   button:focus-visible { outline: 2px solid #45f4de; outline-offset: 2px }
@@ -32,12 +34,21 @@
   <li data-zh="Q 版鱼缸以 25 FPS 为目标，纯黑背景上有八种可选像素生物，可选 2、4 或 6 丛水草。" data-en="The chibi tank targets 25 FPS and offers eight pixel-art species on a black background, with a choice of two, four or six aquatic plant clumps.">Q 版鱼缸以 25 FPS 为目标，纯黑背景上有八种可选像素生物，可选 2、4 或 6 丛水草。</li>
   <li data-zh="写实模式目标为 30 FPS，可选六种缸景、六组鱼群（每群 0–4 条）、气石与水波光影，也可导入背景和透明鱼图。" data-en="The realistic mode targets 30 FPS with six aquascapes, six fish groups of up to four each, air stones, light ripples and custom images.">写实模式目标为 30 FPS，可选六种缸景、六组鱼群（每群 0–4 条）、气石与水波光影，也可导入背景和透明鱼图。</li>
   <li data-zh="设备沿 Y 方向后倾超过 35°，保持超过 2.5 秒即可切换钓鱼与观赏，也可在控制页切换，短按设备 Home 或手柄 A 抛竿、收竿。钓鱼时暂停投喂。摇晃会带动鱼线与鱼饵，咬饵时鱼线下顿并散出粮屑，钓获飞入计数后 15 秒会有新鱼从缸边游入。长按设备 Home 或按手柄 Select / Home 退出应用。" data-en="Tilt backward past 35 degrees for more than 2.5 seconds to switch between fishing and viewing, or use the control page. Tap device Home or controller A to cast and reel. Feeding pauses while fishing. The line sways with the water. Watch for a tug and crumbs. Each catch flies to the counter and a new fish swims in 15 seconds later. Hold device Home or press controller Select / Home to exit.">设备沿 Y 方向后倾超过 35°，保持超过 2.5 秒即可切换钓鱼与观赏，也可在控制页切换，短按设备 Home 或手柄 A 抛竿、收竿。钓鱼时暂停投喂。摇晃会带动鱼线与鱼饵，咬饵时鱼线下顿并散出粮屑，钓获飞入计数后 15 秒会有新鱼从缸边游入。长按设备 Home 或按手柄 Select / Home 退出应用。</li>
-  <li data-zh="每条被吃掉的鱼粮有 20% 概率让鱼产崽。鱼缸上限 20 条；满员后新生会随机替换一条现有鱼，但缸内始终至少保留 2 条鱼。" data-en="Each pellet a fish eats has a 20% chance to produce a fry. The tank holds at most 20 fish; at the cap a birth replaces a random existing fish, while at least two fish always remain.">每条被吃掉的鱼粮有 20% 概率让鱼产崽。鱼缸上限 20 条；满员后新生会随机替换一条现有鱼，但缸内始终至少保留 2 条鱼。</li>
-  <li data-zh="吃鱼粮会提升饱食度和成长值，成长有上下限；饥饿时鱼会缩小，归零后持续一段时间会死亡。任何死亡都会保留至少 2 条鱼，鱼也会随机自然死亡。" data-en="Eating pellets raises satiety and growth, which are capped. Hunger shrinks fish, and prolonged starvation is fatal. Deaths always leave at least two fish; fish also die randomly of natural causes.">吃鱼粮会提升饱食度和成长值，成长有上下限；饥饿时鱼会缩小，归零后持续一段时间会死亡。任何死亡都会保留至少 2 条鱼，鱼也会随机自然死亡。</li>
-  <li data-zh="超过 10 分钟没有人工投喂或操作，鱼会装死；任何喂食都会让它们立刻复活。鱼会随机睡觉并在头顶冒出 zzz，部分有脾气的鱼会冲撞缸壁并冒出 bonk。" data-en="After 10 minutes without manual feeding or interaction, fish play dead; any feeding revives them immediately. Fish randomly fall asleep with zzz, and some temper-prone fish ram the tank wall and show bonk.">超过 10 分钟没有人工投喂或操作，鱼会装死；任何喂食都会让它们立刻复活。鱼会随机睡觉并在头顶冒出 zzz，部分有脾气的鱼会冲撞缸壁并冒出 bonk。</li>
+</ul>
+<h2 data-zh="高级选项 · 鱼群成长与互动" data-en="Advanced options · Fish growth and behavior">高级选项 · 鱼群成长与互动</h2>
+<p class="credit"><span data-zh="原功能贡献者" data-en="Original features contributed by">原功能贡献者</span>
+  <a href="https://github.com/xianggucha" target="_blank" rel="noopener noreferrer">香菇茶 (@xianggucha)</a> ·
+  <a href="https://github.com/clocteck/holocubic-apps/pull/21" target="_blank" rel="noopener noreferrer">PR #21</a></p>
+<ul>
+  <li data-zh="在控制页展开「高级选项」即可分别开启以下六项功能。默认全部关闭，保留原有观赏体验。" data-en="Open Advanced options on the control page to choose among six features. All are off by default so the tank behaves as before.">在控制页展开「高级选项」即可分别开启以下六项功能。默认全部关闭，保留原有观赏体验。</li>
+  <li data-zh="开启成长与饱食后，鱼吃粮会长大，饥饿时会变小。每吃一粒有 30% 概率冒爱心，状态好时每隔 45–90 秒也可能冒心。同一条鱼的爱心至少间隔 15 秒。" data-en="With growth and hunger on, fish grow when fed and shrink when hungry. Each pellet has a 30% chance to trigger a heart. Thriving fish may also show hearts every 45–90 seconds. Hearts are at least 15 seconds apart per fish.">开启成长与饱食后，鱼吃粮会长大，饥饿时会变小。每吃一粒有 30% 概率冒爱心，状态好时每隔 45–90 秒也可能冒心。同一条鱼的爱心至少间隔 15 秒。</li>
+  <li data-zh="开启繁殖后，吃粮有 20% 概率产卵，冷却 2 秒，3 分钟后孵化。鱼和卵合计上限为 20 或初始鱼数，取较大值。满员可选暂停繁殖或随机替换一条鱼。" data-en="With breeding on, each pellet gives a 20% chance of laying an egg, with a two-second cooldown. Eggs hatch in three minutes. The limit counts fish and eggs and is the larger of 20 or the initial fish count. Choose to pause or replace one random fish at capacity.">开启繁殖后，吃粮有 20% 概率产卵，冷却 2 秒，3 分钟后孵化。鱼和卵合计上限为 20 或初始鱼数，取较大值。满员可选暂停繁殖或随机替换一条鱼。</li>
+  <li data-zh="开启死亡后，鱼的自然寿命为 20–60 分钟。若同时开启成长，饱食度归零持续 5 分钟也会死亡。关闭繁殖和死亡后恢复原配置鱼群。" data-en="With death enabled, fish live for 20–60 minutes. With growth also enabled, five minutes at zero satiety can be fatal. Turn off both breeding and death to restore the configured fish.">开启死亡后，鱼的自然寿命为 20–60 分钟。若同时开启成长，饱食度归零持续 5 分钟也会死亡。关闭繁殖和死亡后恢复原配置鱼群。</li>
+  <li data-zh="开启随机睡眠后，鱼会在水中悬停，头顶冒出 zzz。开启冲刺撞壁后，部分鱼会突然加速，撞到缸壁时冒出 bonk。" data-en="Sleeping fish hover underwater with zzz above them. With wall dashes on, some fish sprint toward the glass and show bonk on impact.">开启随机睡眠后，鱼会在水中悬停，头顶冒出 zzz。开启冲刺撞壁后，部分鱼会突然加速，撞到缸壁时冒出 bonk。</li>
+  <li data-zh="开启闲置装死后，10 分钟无人操作会翻肚，投喂或切换模式可唤醒。钓鱼时暂停成长、死亡、睡眠、装死和冲刺。" data-en="Fish can play dead after ten minutes of inactivity. Feed them or change modes to wake them. Fishing pauses growth, death, sleep, playing dead and dashes.">开启闲置装死后，10 分钟无人操作会翻肚，投喂或切换模式可唤醒。钓鱼时暂停成长、死亡、睡眠、装死和冲刺。</li>
 </ul>
 <footer>
-  <p data-zh="版本 1.3.32" data-en="Version 1.3.32">版本 1.3.32</p>
+  <p data-zh="版本 1.3.34" data-en="Version 1.3.34">版本 1.3.34</p>
   <p><span data-zh="开源协议 GPL-3.0 · 参考项目" data-en="GPL-3.0 · Inspired by">开源协议 GPL-3.0 · 参考项目</span>
   <a href="https://github.com/POWER-PILL/ASCII-Aquarium">ASCII Aquarium CYD</a> · <a href="https://github.com/xanderchinxyz/OpenGhost">OpenGhost</a> · <a href="https://github.com/cmatsuoka/asciiquarium">Asciiquarium</a> · <a href="https://github.com/orange-sy/holocubic-s3-flash">HoloCubic-S3 Aquarium</a> · <a href="https://github.com/mochimochi-man/Aquarium_Espresso">Aquarium Espresso (MIT)</a></p>
   <p><span data-zh="霓虹鱼缸来源" data-en="Neon tank source">霓虹鱼缸来源</span> · <a href="https://github.com/youxia173/youxia173-holocubic-apps" target="_blank" rel="noopener noreferrer">youxia173/youxia173-holocubic-apps</a></p>

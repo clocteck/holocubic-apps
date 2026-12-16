@@ -78,7 +78,6 @@ function Web:toggle_fishing(tank,mic)
   c.fishing=1-c.fishing
   if not self:save(c) then self.notice="互动模式未保存";return end
   tank:configure(c)
-  tank.last_interaction = tank.time
   mic:set(c.fishing==1 and 0 or c.sound)
   self.notice=nil
 end
@@ -100,25 +99,24 @@ local function asset(dir,start,size)
 end
 function Web:start(tank, mic, get_reef, frames)
   local function state()
-    local sleeping, hungry, growth_sum = 0, 0, 0
-    for _, f in ipairs(tank.fish) do
-      if f.sleeping then sleeping = sleeping + 1 end
-      if (f.satiety or self.aquarium.satiety_max) < self.aquarium.hunger_threshold then
-        hungry = hungry + 1
+    local sleeping,hungry,growth=0,0,0
+    local fish_count=#tank.fish
+    if tank.config.growth==1 or tank.config.sleep==1 then
+      for _,f in ipairs(tank.fish) do
+        if f.sleeping then sleeping=sleeping+1 end
+        if f.satiety and f.satiety<self.aquarium.hunger_threshold then hungry=hungry+1 end
+        growth=growth+(f.growth or 0)
       end
-      growth_sum = growth_sum + (f.growth or self.aquarium.growth_min)
     end
-    local fish_count = #tank.fish
-    local growth_avg = fish_count > 0 and math.floor(growth_sum / fish_count + 0.5) or 0
-    return {version="1.3.32", fps=frames.fps, frames=frames.count, period=frames.period,
+    return {version="1.3.34", fps=frames.fps, frames=frames.count, period=frames.period,
       swim_backend=tank.config.style==4 and (tank.swim_advance and "C" or "Lua") or nil,
       asset_dir=self.directory.."/espresso", random_bg=tank.reef and tank.reef.random_bg, notice=self.notice, config=self.config, revision=self.revision, token=self.token, mic=mic.state,
       rms=math.floor(mic.rms + 0.5), feeds=tank.feeds, last_feed=tank.last_feed,
       reef_presets=self.aquarium.reef_presets,
       fish=fish_count, eaten=tank.eaten, food=#tank.food, bubbles=#tank.bubbles,
       births=tank.births or 0, deaths=tank.deaths or 0,
-      breed_limit=self.aquarium.breed_limit, min_population=self.aquarium.min_population,
-      growth_avg=growth_avg, hungry=hungry, sleeping=sleeping,
+      breed_limit=tank.breed_limit, eggs=#tank.eggs,
+      growth_avg=fish_count>0 and math.floor(growth/fish_count+.5) or 0, hungry=hungry, sleeping=sleeping,
       play_dead=tank.play_dead == true,
       caught=tank.angling and tank.angling.count or 0}
   end
@@ -165,7 +163,7 @@ function Web:start(tank, mic, get_reef, frames)
     local doc = decode(req.getbody())
     -- Keep newer options when an older settings page saves a change.
     if doc and type(doc.config)=="table" then
-      for _,key in ipairs({"neon_fps","spongebob","patrick","buddy_catch_pct"}) do
+      for _,key in ipairs({"neon_fps","spongebob","patrick","buddy_catch_pct","growth","breeding","mortality","sleep","play_dead","temper"}) do
         if doc.config[key]==nil then doc.config[key]=self.config[key] end
       end
     end
@@ -184,7 +182,6 @@ function Web:start(tank, mic, get_reef, frames)
     end
     tank.reef=reef
     tank:configure(doc.config)
-    tank.last_interaction = tank.time
     mic:set(doc.config.fishing==1 and 0 or doc.config.sound)
     if reef then reef:trim(doc.config) end
     self.notice=nil

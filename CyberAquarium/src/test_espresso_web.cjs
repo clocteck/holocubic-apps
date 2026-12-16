@@ -105,6 +105,22 @@ function flush(){
   edit("style",1);await flush();
   assert.equal(nodes.espresso.hidden,true);assert.equal(nodes.small.hidden,false);
   assert.equal(lastRequest.config.reef_slot3,12);assert.equal(lastRequest.config.style,1);
+  assert.equal(nodes.advancedCount.textContent,"全部关闭");
+  assert.equal(nodes.lifeStats.hidden,true);
+  const extras=["growth","breeding","mortality","sleep","play_dead","temper"];
+  for(const key of extras){
+    assert.equal(nodes[key].value,"0");
+    edit(key,key==="breeding"?2:1);
+  }
+  Object.assign(state,{fish:24,eggs:0,breed_limit:24,growth_avg:65,hungry:1,births:2,deaths:1,sleeping:2});
+  await flush();
+  assert.equal(lastRequest.config.breeding,2);
+  assert.equal(nodes.advancedCount.textContent,"已开启 6 项");
+  assert.match(nodes.lifeStats.textContent,/平均成长 65%.*上限 24/);
+  for(const key of extras)edit(key,0);
+  await flush();
+  assert.equal(nodes.lifeStats.hidden,true);
+  assert.ok(extras.every(key=>lastRequest.config[key]===0));
   nodes.fishMode.click();edit("difficulty",1);await flush();
   assert.equal(lastRequest.config.fishing,1);assert.equal(lastRequest.config.difficulty,1);
   assert.equal(nodes.difficultyRow.hidden,false);

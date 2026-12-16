@@ -416,24 +416,16 @@ function Reef:draw(canvas,tank)
     if b.r>1 then lv_canvas_draw_line(canvas,x-1,y-1,x,y-2,0xF4FFFF,200,1) end
   end
   for _,f in ipairs(tank.fish) do
-    local x,y=f.x,f.y
-    if c.fishing==1 and tank.angling then x,y=tank.angling:position(f,now) end
-    local scale=f.scale or 1
-    local options=nil
-    if math.abs(scale-1)>0.001 or f.belly_up then
-      options={zoom=floor(256*scale+0.5),pivot={x=floor(f.species.half_width),y=floor(f.species.half_height)},antialias=true}
-      if f.belly_up then options.angle=1800 end
+    if not f.belly_up then
+      local x,y=f.x,f.y
+      if c.fishing==1 and tank.angling then x,y=tank.angling:position(f,now) end
+      local w,h=f.species.half_width,f.species.half_height
+      local options
+      if f.scale and f.scale<1 then
+        options={zoom=floor(256*f.scale+.5),pivot={x=floor(w),y=floor(h)},antialias=true}
+      end
+      lv_canvas_draw_img(canvas,floor(x-w+.5),floor(y-h+.5),self:sprite_source(f),options)
     end
-    lv_canvas_draw_img(canvas,floor(x-f.species.half_width+0.5),
-      floor(y-f.species.half_height+0.5),self:sprite_source(f),options)
-  end
-  for _,f in ipairs(tank.dying or {}) do
-    local scale=f.scale or 1
-    local options={zoom=floor(256*scale+0.5),
-      pivot={x=floor(f.species.half_width),y=floor(f.species.half_height)},
-      antialias=true,angle=1800}
-    lv_canvas_draw_img(canvas,floor(f.x-f.species.half_width+0.5),
-      floor(f.y-f.species.half_height+0.5),self:sprite_source(f),options)
   end
   local rod=tank.angling
   if rod and rod.phase=="lift" then

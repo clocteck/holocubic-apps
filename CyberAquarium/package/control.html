@@ -116,6 +116,12 @@ details{margin-top:15px;border-top:1px solid var(--line);padding-top:12px}summar
 .neon-source{display:none}
 body.neon .neon-source{display:block;text-align:center;color:var(--quiet);font-size:13px;margin:20px 0 8px;overflow-wrap:anywhere}
 .neon-source a{color:inherit;text-underline-offset:3px}
+#advanced details{border:0;margin:0;padding:0}
+#advanced summary{font-size:1.05rem;font-weight:600;color:var(--ink)}
+#advanced summary small{font-weight:400;margin-left:.65em;color:var(--quiet)}
+#advanced .muted{margin:9px 0;line-height:1.6}
+#advanced .row{flex-wrap:wrap}
+#advanced .row small{flex-basis:100%;color:var(--quiet);line-height:1.5}
 </style>
 </head>
 <body><main>
@@ -156,6 +162,22 @@ body.neon .neon-source{display:block;text-align:center;color:var(--quiet);font-s
 <div class="row"><label for="portion">出粮量</label><select id="portion"><option value="1">少 · 3–5 粒</option><option value="2">中 · 4–6 粒</option><option value="3">多 · 6–8 粒</option></select></div>
 <div class="row"><label for="hunger">饥饿程度</label><select id="hunger"><option value="3">高</option><option value="2">中</option><option value="1">低</option></select></div>
 </div></fieldset>
+<fieldset disabled id="advanced"><legend>高级选项</legend>
+<details><summary>高级选项<small id="advancedCount">全部关闭</small></summary>
+<p class="muted">按需开启，设置自动保存。钓鱼时暂停成长、死亡、睡眠、装死和冲刺，已产下的卵仍会孵化。</p>
+<div class="row"><label for="growth">成长与饱食</label><select id="growth"><option value="0">关闭</option><option value="1">开启</option></select>
+<small>吃粮会长大，饥饿时会变小。每吃一粒有 30% 概率冒爱心，状态好时也会偶尔冒心。同一条鱼至少间隔 15 秒。</small></div>
+<div class="row"><label for="breeding">产卵与孵化</label><select id="breeding"><option value="0">关闭</option><option value="1">满员暂停</option><option value="2">满员随机替换</option></select>
+<small>每吃一粒有 20% 概率产卵，冷却 2 秒，3 分钟后孵化。鱼和卵合计上限为 20，初始数量更多时以上次配置的数量为准。随机替换会在产卵时移除一条鱼。</small></div>
+<div class="row"><label for="mortality">鱼的死亡</label><select id="mortality"><option value="0">关闭</option><option value="1">开启</option></select>
+<small>自然寿命 20–60 分钟。同步开启成长后，饱食度归零持续 5 分钟也会死亡。仅剩两条时停止死亡。</small></div>
+<div class="row"><label for="sleep">随机睡眠</label><select id="sleep"><option value="0">关闭</option><option value="1">开启</option></select></div>
+<div class="row"><label for="play_dead">闲置装死</label><select id="play_dead"><option value="0">关闭</option><option value="1">开启</option></select>
+<small>10 分钟无人操作后翻肚，投喂或切换模式即可唤醒。</small></div>
+<div class="row"><label for="temper">冲刺撞壁</label><select id="temper"><option value="0">关闭</option><option value="1">开启</option></select></div>
+<p class="muted">同时关闭繁殖和死亡后，鱼群恢复到你配置的数量。</p>
+<p class="muted" id="lifeStats" hidden></p>
+</details></fieldset>
 </div></div></form>
 <footer class="neon-source">霓虹鱼缸来源 · <a href="https://github.com/youxia173/youxia173-holocubic-apps" target="_blank" rel="noopener noreferrer">youxia173/youxia173-holocubic-apps</a></footer>
 </main>
@@ -181,7 +203,8 @@ const groups = {
   scene: [["bubbles","气泡上限",12],["crabs","线条螃蟹",2]]
 };
 const byId = id => document.getElementById(id);
-const fields = ["style","neon_fps","buddy_catch_pct","fishing","difficulty","interval","sound","portion","hunger","plants","plant_style","chibi_plants",...EspressoUI.fieldNames];
+const advancedFields=["growth","breeding","mortality","sleep","play_dead","temper"];
+const fields = [...advancedFields,"style","neon_fps","buddy_catch_pct","fishing","difficulty","interval","sound","portion","hunger","plants","plant_style","chibi_plants",...EspressoUI.fieldNames];
 let reefPresets=[],assetDir="",savedConfig={},images={fish_image:0,bg_image:0};
 const stockLimits = {small:10,big:10,garden:6,corals:3,buddies:2,reefLife:6,chibiSmall:10,chibiBig:10};
 const lineCards=new Map();
@@ -251,6 +274,8 @@ for (const [group, entries] of Object.entries(groups)) {
   }
 }
 function updateLimits() {
+  const count=advancedFields.filter(key=>Number(byId(key).value)>0).length;
+  byId("advancedCount").textContent=count?"已开启 "+count+" 项":"全部关闭";
   for(const [group,cap] of Object.entries(stockLimits)){
     const total=groups[group].reduce((sum,[id])=>sum+Number(byId(id).value),0);
     const unit=group==="garden" || group==="corals"?" 丛":(group==="buddies"?" 位":group==="reefLife"?" 只":" 条");
@@ -308,8 +333,16 @@ function syncForm(s){
   for(const f of document.querySelectorAll("fieldset"))f.disabled=false;
 }
 function live(s){
+  const c=s.config, stats=[];
+  if(c.growth)stats.push("平均成长 "+s.growth_avg+"%","饥饿 "+s.hungry);
+  if(c.breeding)stats.push("鱼 "+s.fish+" 条","卵 "+s.eggs+" 枚","上限 "+s.breed_limit,"孵化 "+s.births);
+  if(c.mortality || c.breeding===2)stats.push("死亡 "+s.deaths);
+  if(c.sleep)stats.push("睡眠 "+s.sleeping);
+  if(s.play_dead)stats.push("装死中");
+  byId("lifeStats").hidden=!stats.length;
+  byId("lifeStats").textContent=stats.join(" · ");
   const audio=s.config.fishing===1?"本次钓获 "+(s.caught||0)+" 条":micLabels[s.mic]||"声控待机";
-  byId("live").textContent="缸内 "+s.fish+" 条（上限 "+(s.breed_limit||20)+"）· 均成长 "+(s.growth_avg||0)+"% · 新生 "+(s.births||0)+" · 死亡 "+(s.deaths||0)+" · 粮 "+s.food+" · 吃 "+s.eaten+(s.play_dead?" · 装死":"")+(s.sleeping?" · 睡 "+s.sleeping:"")+(s.hungry?" · 饿 "+s.hungry:"")+" · "+audio+
+  byId("live").textContent="缸内 "+s.food+" 粒 · 已吃 "+s.eaten+" 粒 · "+audio+
     (s.config.style!==1 && s.fps ? " · "+s.fps+" FPS" : "");
   byId("live").title=(feedLabels[s.last_feed]?"上次投喂："+feedLabels[s.last_feed]+" · ":"")+"RMS "+s.rms;
 }

@@ -74,7 +74,7 @@ local function prepare_line_art(now)
     if next(jelly_frames) then release_jelly() end
     return
   end
-  for _,fish in ipairs(tank.fish) do
+  local function prepare(fish)
     if fish.id=="jelly" then
       local pose=math.floor((now*2.7+fish.phase)*16/(2*math.pi))%16
       if not jelly_frames[pose] then
@@ -85,6 +85,8 @@ local function prepare_line_art(now)
       fish.jelly_frame=jelly_frames[pose]
     end
   end
+  for _,f in ipairs(tank.fish) do prepare(f) end
+  for _,f in ipairs(tank.dying) do prepare(f) end
 end
 
 local crab_style = {color=0xF28A78, width=1}
@@ -115,7 +117,7 @@ local function draw_fish(fish, now, target, x, y)
   local kind = fish.species
   if not x then x,y=tank.angling:position(fish,now) end
   if tank.config.style==4 then
-    local scale=fish.scale
+    local scale=not target and fish.scale or nil
     if scale and math.abs(scale-1)<0.001 then scale=nil end
     neon.fish(target or canvas,fish,now,x,y,scale)
     return
@@ -202,107 +204,84 @@ local function draw_line_catch()
     {zoom=math.floor(256*scale+.5),pivot={x=52,y=28},antialias=true})
 end
 
-local line_fish_art={}
-local line_fish_canvas
-local line_art_refresh=0.12
-local function line_zoom(scale)
-  local level=math.max(12,math.min(20,math.floor(scale*20+0.5)))
-  return math.floor(level*256/20+0.5)
-end
-local function fish_needs_art(fish)
-  return line_zoom(fish.scale or 1)<256 or fish.belly_up
+-- The firmware supports zoom on draw_img, but rotation requires two canvases.
+-- Cache one frozen pose while upside down. Only scaled text fish need animation snapshots.
+local poses={}
+local scratch,rotated
+local function new_tile()
+  local tile=assert(lv_canvas_create(root,104,56,LV_IMG_CF_TRUE_COLOR_CHROMA_KEYED))
+  lv_obj_add_flag(tile,LV_OBJ_FLAG_HIDDEN)
+  return tile
 end
 
-local function line_fish_scratch()
-  if not line_fish_canvas then
-    line_fish_canvas=assert(lv_canvas_create(root,104,56,LV_IMG_CF_TRUE_COLOR_CHROMA_KEYED))
-    lv_obj_set_pos(line_fish_canvas,-110,0)
-    lv_obj_add_flag(line_fish_canvas,LV_OBJ_FLAG_HIDDEN)
+local function release_poses()
+  for f,pose in pairs(poses) do
+    lv_snapshot_free(pose.handle)
+    poses[f]=nil
   end
-  return line_fish_canvas
+  if scratch then lv_obj_del(scratch);scratch=nil end
+  if rotated then lv_obj_del(rotated);rotated=nil end
 end
 
-local function drop_line_fish_art(art)
-  if art.image then lv_snapshot_free(art.image.handle); art.image=nil end
-end
-
-local function release_line_fish_art()
-  local stale={}
-  for fish,art in pairs(line_fish_art) do
-    drop_line_fish_art(art)
-    stale[#stale+1]=fish
-  end
-  for _,fish in ipairs(stale) do line_fish_art[fish]=nil end
-  if line_fish_canvas then
-    lv_obj_del(line_fish_canvas)
-    line_fish_canvas=nil
-  end
-end
-
--- Off-screen line art must be rendered before the main canvas frame starts.
--- Immutable snapshots keep each fish independent of any later canvas writes.
-local function prepare_line_fish_art(now)
-  if tank.config.style~=1 then
-    if next(line_fish_art) or line_fish_canvas then release_line_fish_art() end
+local function prepare_poses(now)
+  local line=tank.config.style==1 and tank.config.growth==1
+  if not line and not tank.play_dead and #tank.dying==0 then
+    if scratch then release_poses() end
     return
   end
-  local active={}
-  local function remember(list)
-    for _,fish in ipairs(list or {}) do active[fish]=true end
-  end
-  remember(tank.fish)
-  remember(tank.dying)
-  local stale={}
-  for fish in pairs(line_fish_art) do
-    if not active[fish] then stale[#stale+1]=fish end
-  end
-  for _,fish in ipairs(stale) do
-    drop_line_fish_art(line_fish_art[fish])
-    line_fish_art[fish]=nil
-  end
-  local function prepare(fish)
-    if not fish_needs_art(fish) then return end
-    local art=line_fish_art[fish]
-    if not art then art={}; line_fish_art[fish]=art end
-    local phase=(fish.phase or 0)/(2*math.pi)
-    local bucket=math.floor((now+phase*line_art_refresh)/line_art_refresh)
-    local jelly=fish.jelly_frame and fish.jelly_frame.handle or nil
-    if art.image and art.bucket==bucket and art.id==fish.id and
-       art.color==fish.color and art.facing==fish.facing and art.jelly==jelly then
-      return
+  local function prepare(f)
+    local flip=f.belly_up or false
+    if not flip and not (line and f.scale<1) then return end
+    local pose=poses[f]
+    if pose then
+      pose.used=true
+      if pose.flip==flip and (flip or (pose.facing==f.facing and now<pose.refresh)) then return end
+      lv_snapshot_free(pose.handle)
+      poses[f]=nil
     end
-    local scratch=line_fish_scratch()
+    scratch=scratch or new_tile()
     lv_canvas_frame_begin(scratch)
     lv_canvas_fill_bg(scratch,0,255)
-    draw_fish(fish, now, scratch, 52, 28)
+    if Aquarium.uses_reef(tank.config.style) then
+      local kind=f.species
+      lv_canvas_draw_img(scratch,52-math.floor(kind.half_width),28-math.floor(kind.half_height),reef:sprite_source(f))
+    else
+      draw_fish(f,now,scratch,52,28)
+    end
     lv_canvas_frame_end(scratch)
-    drop_line_fish_art(art)
-    art.image={handle=assert(lv_snapshot_take(scratch,LV_IMG_CF_TRUE_COLOR_ALPHA))}
-    art.bucket, art.id, art.color, art.facing, art.jelly = bucket, fish.id, fish.color, fish.facing, jelly
+    local source=scratch
+    if flip then
+      rotated=rotated or new_tile()
+      lv_canvas_frame_begin(rotated)
+      lv_canvas_fill_bg(rotated,0,255)
+      lv_canvas_transform(rotated,scratch,1800,256,0,0,52,28,false)
+      lv_canvas_frame_end(rotated)
+      source=rotated
+    end
+    local handle=lv_snapshot_take(source,LV_IMG_CF_TRUE_COLOR_ALPHA)
+    if handle then
+      poses[f]={handle=handle,used=true,flip=flip,facing=f.facing,refresh=now+0.12}
+    end
   end
-  for _,fish in ipairs(tank.fish) do prepare(fish) end
-  for _,fish in ipairs(tank.dying or {}) do prepare(fish) end
+  for _,f in ipairs(tank.fish) do prepare(f) end
+  for _,f in ipairs(tank.dying) do prepare(f) end
+  for f,pose in pairs(poses) do
+    if pose.used then pose.used=nil
+    else lv_snapshot_free(pose.handle);poses[f]=nil end
+  end
 end
 
-local function draw_scaled_fish(fish, now)
-  local scale=fish.scale or 1
-  local flip=fish.belly_up
-  local zoom=line_zoom(scale)
-  if zoom>=256 and not flip then
-    draw_fish(fish, now)
+local function draw_pose(f,now)
+  local pose=poses[f]
+  if not pose then
+    if Aquarium.uses_reef(tank.config.style) then
+      lv_canvas_draw_img(canvas,math.floor(f.x-f.species.half_width),math.floor(f.y-f.species.half_height),reef:sprite_source(f))
+    else draw_fish(f,now) end
     return
   end
-  local art=line_fish_art[fish]
-  if not art or not art.image then
-    draw_fish(fish, now)
-    return
-  end
-  local x,y=fish.x,fish.y
-  if tank.angling then x,y=tank.angling:position(fish,now) end
-  local options={zoom=zoom,pivot={x=52,y=28},antialias=false}
-  if flip then options.angle=1800 end
-  lv_canvas_draw_img(canvas,math.floor(x-52+.5),math.floor(y-28+.5),
-    art.image,options)
+  local x,y=tank.angling:position(f,now)
+  lv_canvas_draw_img(canvas,math.floor(x-52+.5),math.floor(y-28+.5),pose,
+    {zoom=math.floor(256*(f.scale or 1)+.5),pivot={x=52,y=28},antialias=false})
 end
 
 local function draw_heart(cx, cy, opacity)
@@ -322,7 +301,7 @@ local function draw_fish_state(fish, now)
   if fish.sleeping or tank.play_dead then
     local count=1+math.floor((now*2+(fish.phase or 0))%3)
     local left=math.max(tank.left,math.min(tank.right-26,x+2))
-    draw(left, top, string.rep("z",count), 0xBFE8FF)
+    draw(left, math.max(0,top), string.rep("z",count), 0xBFE8FF)
     return
   end
   local bonk=fish.bonk and now<fish.bonk
@@ -369,19 +348,27 @@ local function render(first)
     end
   end
   prepare_line_art(now)
-  if not font then font=assert(lv_font_load(directory .. "/aquarium-ascii.bin")) end
+  if not font and (tank.config.style==1 or tank.config.sleep==1 or tank.config.play_dead==1 or tank.config.temper==1) then
+    font=assert(lv_font_load(directory .. "/aquarium-ascii.bin"))
+  end
   if tank.config.style==1 then
     if #tank.plants>0 and not draw_plant then draw_plant=dofile(directory.."/plants.lua") end
     if tank.config.x_tail>0 and not xtail_font then xtail_font=assert(lv_font_load(directory .. "/x-tail.bin")) end
     if tank.config.plume>0 and not plume_font then plume_font=assert(lv_font_load(directory .. "/plume-small.bin")) end
   end
-  prepare_line_fish_art(now)
+  prepare_poses(now)
   prepare_catch(now)
   lv_canvas_frame_begin(canvas)
   if Aquarium.uses_reef(tank.config.style) then
     reef:draw(canvas,tank)
-    draw_eggs(now)
-    for _, fish in ipairs(tank.fish) do draw_fish_state(fish, now) end
+    if tank.advanced then
+      draw_eggs(now)
+      for _,f in ipairs(tank.fish) do
+        if f.belly_up then draw_pose(f,now) end
+        draw_fish_state(f,now)
+      end
+      for _,f in ipairs(tank.dying) do draw_pose(f,now) end
+    end
     if tank.config.fishing==1 then tank.angling:draw(canvas,tank) end
     lv_canvas_frame_end(canvas)
     return
@@ -414,17 +401,17 @@ local function render(first)
 
   for i = 1, tank.config.crabs do crab(i, now) end
 
-  draw_eggs(now)
+  if #tank.eggs>0 then draw_eggs(now) end
   for _, fish in ipairs(tank.fish) do
-    if tank.config.style==1 then draw_scaled_fish(fish, now) else draw_fish(fish, now) end
+    if poses[fish] then draw_pose(fish,now) else draw_fish(fish,now) end
     if fish.spark > now then
       draw(fish.spark_x-4, fish.spark_y-10, "*", 0xFFECA2)
     end
   end
-  for _, fish in ipairs(tank.dying or {}) do
-    if tank.config.style==1 then draw_scaled_fish(fish, now) else draw_fish(fish, now) end
+  if tank.advanced then
+    for _,fish in ipairs(tank.dying) do draw_pose(fish,now) end
+    for _,fish in ipairs(tank.fish) do draw_fish_state(fish,now) end
   end
-  for _, fish in ipairs(tank.fish) do draw_fish_state(fish, now) end
   if neon then neon.buddies(canvas,tank,now) end
   draw_line_catch()
   for _, pellet in ipairs(tank.food) do
@@ -452,7 +439,7 @@ local function stop()
   app.on("imu", nil)
   lv_obj_del(canvas)
   if catch_canvas then lv_obj_del(catch_canvas) end
-  release_line_fish_art()
+  release_poses()
   release_jelly()
   if reef then reef:trim() end
   if plume_font then lv_font_free(plume_font) end

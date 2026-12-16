@@ -101,7 +101,6 @@ end
 
 function Fishing:press(tank,now)
   if tank.config.fishing~=1 then return end
-  tank.last_interaction = now
   if self.phase=="idle" then
     self.cast_from_x,self.cast_from_y=rest_tip(self.rod_length)
     self.rod_length=math.random(130,185)
@@ -141,11 +140,8 @@ function Fishing:restock(tank,now)
         x=side==1 and -kind.half_width-3 or 320+kind.half_width+3,y=depth,home_depth=depth,home_x=old.home_x,depth=depth,
         direction=side,facing=side,entering=side,speed=old.cruise_speed,cruise_speed=old.cruise_speed,vx=side*32,vy=0,
         turn_step=old.turn_step and side*3,phase=math.random()*6.28,swim_phase=math.random()*6.28,
-        next_course=now+4,next_bite=now,spark=0,
-        growth=old.growth,satiety=old.satiety,starve_for=old.starve_for,scale=old.scale,
-        temper=old.temper,sleeping=false,sleep_until=0,next_sleep=now+math.random(25,90),
-        death_at=old.death_at,next_dash=old.next_dash,dash_until=0,dash_dir=side,
-        bonk=0,next_bonk=old.next_bonk}
+        next_course=now+4,next_bite=now,spark=0}
+      tank:restocked(f,now)
       tank.stock[i]=f;tank.fish[#tank.fish+1]=f
     elseif old.respawn_at then self.has_absences=true end
   end
@@ -154,7 +150,7 @@ end
 local function visit_bait(self,tank,now)
   local best=math.huge
   for _,f in ipairs(tank.fish) do
-    if not f.entering and not f.sleeping and not tank.play_dead then
+    if not f.entering then
       local dx=math.abs(self.x-f.x)-(f.id=="jelly" and 0 or f.species.mouth or f.species.half_width-3)
       local dy=self.y-f.y-(f.species.mouth_y or 0)
       local score=math.sqrt(dx*dx+dy*dy)+math.random()*36
@@ -232,13 +228,11 @@ function Fishing:contact(tank,now,mouth_offset)
   -- Also let a passing fish take the bait if its visible mouth reaches it.
   local closest,dist=nil,8*8
   for _,f in ipairs(tank.fish) do
-    if not f.sleeping and not tank.play_dead then
     local facing=f.turn_step and f.turn_step/3 or f.facing
     local dx=f.x+facing*mouth_offset(f)-self.x
     local dy=f.y+(f.species.mouth_y or 0)-self.y
     local d=dx*dx+dy*dy
     if not f.entering and d<=dist then closest,dist=f,d end
-    end
   end
   if not closest then return end
   local tier=difficulty[tank.config.difficulty]
