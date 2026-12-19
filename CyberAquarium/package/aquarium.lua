@@ -133,7 +133,7 @@ local limits = {
   seahorse=6,starfish=6,snail=6,coral=3,spongebob=1,patrick=1,buddy_catch_pct=100,
   fishing=1,difficulty=3,
   style=4, reef_bg=8, reef_density=3, reef_air=3, reef_light=2, fish_image=16777215, bg_image=16777215,
-  reef_slot1=15, reef_slot2=15, reef_slot3=15, reef_slot4=15, reef_slot5=15,
+  reef_slot1=16, reef_slot2=16, reef_slot3=16, reef_slot4=16, reef_slot5=16,
   plants=6, plant_style=4, kelp=6, pennywort=6, feather=6, bubbles=12, crabs=2, sound=3, portion=3, hunger=3
 }
 for _,id in ipairs(fish_order) do limits[id]=line_group_limit end

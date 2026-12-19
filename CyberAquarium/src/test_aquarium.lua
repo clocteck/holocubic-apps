@@ -640,7 +640,7 @@ for mode,n in ipairs({1,2,4}) do
     elseif b.source==3 then
       local at_mouth=false
       for _,f in ipairs(t.fish) do
-        at_mouth=at_mouth or (f.breed~=5 and b.y==f.y and math.abs(b.x-(f.x+f.turn_step/3*(f.species.half_width-3)))<0.001)
+        at_mouth=at_mouth or (f.breed~=5 and b.y==f.y+(f.species.mouth_y or 0) and math.abs(b.x-(f.x+f.turn_step/3*(f.species.mouth or f.species.half_width-3)))<0.001)
       end
       assert(at_mouth)
     else assert(b.y>t:surface(b.x)+4 and b.y<=t.bottom-18) end
@@ -744,6 +744,20 @@ end
 local bare=config({style=2,reef_slot1=15,reef_slot2=15,reef_slot3=15,reef_slot4=15,reef_slot5=15,reef_air=0})
 fish_tank:configure(bare)
 assert(#fish_tank.fish==4 and #fish_tank.bubbles==0)
+do
+  local c=config({style=2,reef_slot1=16,reef_slot2=15,reef_slot3=15,reef_slot4=15,reef_slot5=15,
+                  reef_density=0,reef_count1=0,reef_count2=1})
+  assert(aquarium.valid(c) and aquarium.saved_config(c).reef_slot1==16)
+  assert(not aquarium.valid(config({reef_slot1=17})))
+  fish_tank:configure(c)
+  local f=fish_tank.fish[1]
+  assert(#fish_tank.fish==1 and f.image=="f16" and f.poses==10)
+  assert(real:prepare_frame(fish_tank,true))
+  while real.pending do assert(real:prepare_frame(fish_tank)) end
+  for _,side in ipairs({"l","r"}) do
+    for pose=0,9 do assert(#drawn_source(real.cache["f16"..side..pose])==60*30*2) end
+  end
+end
 fish_tank:configure(converted)
 real:trim(converted)
 assert(#fish_tank.fish==4 and real.discard)

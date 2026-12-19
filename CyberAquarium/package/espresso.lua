@@ -13,13 +13,17 @@ for id,v in ipairs({
 }) do
   kinds[id]={half_width=v[1]/2, half_height=v[2]/2, depth=v[3], speed=v[4]}
 end
+-- Keep saved slots 14 (custom) and 15 (empty) intact.
+local cowfish=16
+kinds[cowfish]={half_width=30,half_height=15,depth=120,speed=12,beat=3.4,mouth=23,mouth_y=4}
+local chibi_base=16
 -- Pixel swim boxes match src/build_chibi.py. Each species has its own beat.
 local chibi={
   {36,28,110,19,7.2},{40,32,169,13,5.1},{43,31,73,26,6.2},{34,32,130,6,3.4},
   {63,37,184,13,3.9},{54,34,146,17,5.4},{61,40,119,15,4.0},{64,34,90,28,8.0}
 }
 for i,v in ipairs(chibi) do
-  kinds[15+i]={half_width=v[1]/2,half_height=v[2]/2,depth=v[3],speed=v[4],beat=v[5],
+  kinds[chibi_base+i]={half_width=v[1]/2,half_height=v[2]/2,depth=v[3],speed=v[4],beat=v[5],
     mouth=i==4 and 0 or nil}
 end
 local swim_poses=13
@@ -31,7 +35,7 @@ local function members(c,group)
   return c[(c.style==3 and "chibi" or "reef_count")..group]
 end
 -- Fixed neon school followed by the five assignable places in the upstream sketch.
-local pools={{1,6,8,9,10,11,12,13,5},{2,6,8,9,10,11,13},{2,6,8,9,10,11,13},{3,7},{4,12}}
+local pools={{1,6,8,9,10,11,12,13,5},{2,6,8,9,10,11,13,cowfish},{2,6,8,9,10,11,13,cowfish},{3,7},{4,12}}
 local function pick(t) return t[math.random(#t)] end
 
 function Reef.new(dir)
@@ -41,14 +45,14 @@ function Reef.new(dir)
 end
 
 function Reef:species(c, group)
-  if c.style==3 then return 15+group end
+  if c.style==3 then return chibi_base+group end
   if group==1 then return 1 end
   local value=c["reef_slot"..(group-1)]
   return value==0 and self.choices[group-1] or math.tointeger(value)
 end
 
 local function prefix(c,id)
-  if c.style==3 then return "q"..(id-15) end
+  if c.style==3 then return "q"..(id-chibi_base) end
   return id==14 and string.format("user%d",c.fish_image) or ("f"..id)
 end
 
@@ -131,7 +135,7 @@ function Reef:load_bitmap(key)
     local pixel=prefix=="q"
     local poses=pixel and swim_poses+3 or 10
     local count=poses*2-(pixel and 1 or 0)
-    local kind=kinds[tonumber(id)+(pixel and 15 or 0)]
+    local kind=kinds[tonumber(id)+(pixel and chibi_base or 0)]
     local index=tonumber(pose)+(side=="l" and poses or 0)
     local path=self.dir..folder..prefix..id..".pak"
     local data=self:read_pose(path,kind,poses,count,index)
@@ -283,7 +287,7 @@ function Reef:bubbles(tank,now,dt)
           local f=tank.fish[i]
           if f.breed~=5 then
             x=f.x+(f.turn_step/3)*(f.species.mouth or f.species.half_width-3)
-            y=f.y
+            y=f.y+(f.species.mouth_y or 0)
             break
           end
           i=i%#tank.fish+1

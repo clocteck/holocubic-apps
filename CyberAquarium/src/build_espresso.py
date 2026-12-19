@@ -15,7 +15,8 @@ FISH = [
     ("NEON", 28, 14), ("GUPPY1", 46, 28), ("BLACK", 38, 24), ("CORY", 40, 24),
     ("SHRIMP", 36, 16), ("HATCHET", 40, 22), ("TRANSLUCENT", 44, 20),
     ("MOLLY", 52, 32), ("PUFFER", 37, 19), ("PLATY", 38, 24),
-    ("PANCHAX", 44, 19), ("LOACH", 48, 25), ("NOTHO", 36, 20)
+    ("PANCHAX", 44, 19), ("LOACH", 48, 25), ("NOTHO", 36, 20),
+    ("COWFISH", 60, 30)
 ]
 
 
@@ -110,12 +111,23 @@ def build(upstream, dest):
         previews.paste(scene.resize((160,120),Image.Resampling.LANCZOS),((i-2)*160,0))
     previews.save(dest/"scenes.png",optimize=True)
 
+    build_fish(dest)
+    shutil.copyfile(upstream/"LICENSE",dest/"LICENSE.txt")
+
+
+def build_fish(dest):
     thumbs=Image.new("RGBA",(64*len(FISH),36))
     atlas = Image.open(Path(__file__).with_name("espresso-fish-atlas.png")).convert("RGBA")
-    for index,(_,w,h) in enumerate(FISH):
-        col,row=index%4,index//4
-        cell=atlas.crop((round(col*atlas.width/4),round(row*atlas.height/4),
-                         round((col+1)*atlas.width/4),round((row+1)*atlas.height/4)))
+    for index,(name,w,h) in enumerate(FISH):
+        # Saved IDs 14 and 15 mean custom image and empty slot.
+        if name=="COWFISH":
+            fish_id=16
+            cell=Image.open(Path(__file__).with_name("espresso-cowfish.png")).convert("RGBA")
+        else:
+            fish_id=index+1
+            col,row=index%4,index//4
+            cell=atlas.crop((round(col*atlas.width/4),round(row*atlas.height/4),
+                             round((col+1)*atlas.width/4),round((row+1)*atlas.height/4)))
         box=cell.getchannel("A").point(lambda a: 255 if a>=110 else 0).getbbox()
         if not box:
             raise ValueError(f"Empty atlas cell {index+1}")
@@ -126,7 +138,8 @@ def build(upstream, dest):
             tile=Image.new("RGBA",(w*3,h*3))
             for x in range(sprite.width):
                 u=x/max(1,sprite.width-1)
-                flex=(1-u)**1.8
+                # The cowfish's rigid carapace stays still while its tail sweeps.
+                flex=max(0,1-u/0.32)**1.5 if name=="COWFISH" else (1-u)**1.8
                 dy=round(3*min(3.6,h*.12)*flex*math.sin(phase-1.25*u)) if pose<8 else 0
                 tile.paste(sprite.crop((x,0,x+1,sprite.height)),((tile.width-sprite.width)//2+x,(tile.height-sprite.height)//2+dy))
             if pose>=8:
@@ -136,12 +149,11 @@ def build(upstream, dest):
                 tile=front
             tile=tile.resize((w,h),Image.Resampling.LANCZOS)
             frames.append(tile)
-        write_fish_pack(dest/f"f{index+1}.pak",frames)
+        write_fish_pack(dest/f"f{fish_id}.pak",frames)
         thumb=Image.frombytes("RGB",(w,h),bytes(pixels565(frames[0])),"raw","BGR;16").convert("RGBA")
         thumb.putalpha(thumb.convert("L").point(lambda v: 255 if v else 0))
         thumbs.paste(thumb,(index*64+(64-w)//2,(36-h)//2))
     thumbs.save(dest/"fish-picker.png",optimize=True)
-    shutil.copyfile(upstream/"LICENSE",dest/"LICENSE.txt")
 
 
 if __name__=="__main__":

@@ -1,6 +1,8 @@
 // Aquarium Espresso place order and species names follow the upstream SET command.
 const EspressoUI = (() => {
-  const names=["随机","霓虹灯鱼","孔雀鱼","黑裙鱼","鼠鱼","大和沼虾","银燕子鱼","玻璃猫鱼","帆鳍摩利","潜水艇鱼","月光鱼","条纹鳉","小丑鳅","拉氏鳉","自定义鱼图","空位"];
+  const names=["随机","霓虹灯鱼","孔雀鱼","黑裙鱼","鼠鱼","大和沼虾","银燕子鱼","玻璃猫鱼","帆鳍摩利","潜水艇鱼","月光鱼","条纹鳉","小丑鳅","拉氏鳉","自定义鱼图","空位","牛角鱼"];
+  // Sprite columns follow the picker order. Saved IDs 14 and 15 stay reserved.
+  const fishIds=[1,2,3,4,5,6,7,8,9,10,11,12,13,16];
   const slots=["霓虹灯鱼群","同游鱼群","主鱼群","伴游鱼群","中层鱼群","底层鱼群"];
   const el=id=>document.getElementById(id);
   const fieldNames=["reef_bg","reef_density","reef_light","reef_air"];
@@ -25,18 +27,21 @@ const EspressoUI = (() => {
     tab.addEventListener("click",()=>{activeSlot=i;refreshPicker()});
     el("slots").append(tab);slotButtons.push({tab,detail});
   }
-  names.forEach((name,id)=>{
+  [0,...fishIds,14,15].forEach(id=>{
     const button=node("button","choice"),icon=node("span","portrait");
     button.type="button";icon.setAttribute("aria-hidden","true");
-    if(id>=1 && id<=13){
-      icon.className+=" fish";icon.style.backgroundPositionX=((id-1)*100/12)+"%";
+    const column=fishIds.indexOf(id);
+    if(column>=0){
+      icon.className+=" fish";
+      icon.style.backgroundSize=(fishIds.length*100)+"% 100%";
+      icon.style.backgroundPositionX=(column*100/(fishIds.length-1))+"%";
     }else{
       if(id===14)icon.className+=" custom";
       icon.textContent=id===0?"⤨":id===14?"▧":"—";
     }
-    button.append(icon,node("span","",name));
+    button.append(icon,node("span","",names[id]));
     button.addEventListener("click",()=>chooseField("reef_slot"+activeSlot,id));
-    el("choices").append(button);choiceButtons.push(button);
+    el("choices").append(button);choiceButtons[id]=button;
   });
   function speciesAt(i){return i===0?1:Number(el("reef_slot"+i).value)}
   function countAt(i){return Number(el("reef_count"+(i+1)).value)}

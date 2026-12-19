@@ -80,8 +80,11 @@ function flush(){
   const slots=nodes.slots.children.filter(n=>n.tag==="button");
   assert.equal(slots.length,6);
   for(let i=0;i<5;i++)assert.equal(nodes["reef_slot"+(i+1)].type,"hidden");
-  assert.equal(nodes.choices.children.length,16);
-  assert.equal(nodes.choices.children[14].disabled,true);
+  assert.equal(nodes.choices.children.length,17);
+  const [cowfish,custom,empty]=nodes.choices.children.slice(14);
+  assert.equal(cowfish.children[1].textContent,"牛角鱼");
+  assert.equal(cowfish.firstElementChild.style.backgroundPositionX,"100%");
+  assert.equal(custom.disabled,true);
   slots[3].click();nodes.choices.children[12].click();
   assert.equal(nodes.choices.children[12].attrs["aria-pressed"],"true");
   assert.equal(nodes.espresso.hidden,false);assert.equal(nodes.big.hidden,true);
@@ -93,8 +96,12 @@ function flush(){
   assert.equal(nodes.choices.hidden,false);await flush();assert.equal(lastRequest.config.reef_count6,0);
   edit("reef_density",3);await flush();assert.equal(lastRequest.config.reef_count1,4);
   assert.equal(lastRequest.config.reef_count6,2);assert.equal(nodes.fixedSchool.textContent,"共 20 条");
-  nodes.choices.children[15].click();assert.equal(nodes.reefMore.disabled,true);
+  cowfish.click();await flush();
+  assert.equal(lastRequest.config.reef_slot5,16);
+  assert.equal(cowfish.attrs["aria-pressed"],"true");
+  empty.click();assert.equal(nodes.reefMore.disabled,true);
   assert.equal(nodes.reefQuantity.textContent,"0 / 4");await flush();
+  assert.equal(lastRequest.config.reef_slot5,15);
   hold=true;edit("reef_air",1);const saving=flush();
   edit("reef_air",2);edit("portion",3);
   const resume=hold;hold=null;resume();await saving;await flush();
