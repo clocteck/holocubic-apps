@@ -141,6 +141,7 @@ function Fishing:restock(tank,now)
         direction=side,facing=side,entering=side,speed=old.cruise_speed,cruise_speed=old.cruise_speed,vx=side*32,vy=0,
         turn_step=old.turn_step and side*3,phase=math.random()*6.28,swim_phase=math.random()*6.28,
         next_course=now+4,next_bite=now,spark=0}
+      tank:restocked(f,now)
       tank.stock[i]=f;tank.fish[#tank.fish+1]=f
     elseif old.respawn_at then self.has_absences=true end
   end

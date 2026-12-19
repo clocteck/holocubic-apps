@@ -233,6 +233,15 @@ function Reef:stock(tank,c)
   tank.fish=fish
 end
 
+function Reef:refresh(tank,c)
+  for _,f in ipairs(tank.fish) do
+    if f.breed then
+      f.image=prefix(c,f.breed)
+      f.poses=self:pose_count(c,f.breed)
+    end
+  end
+end
+
 function Reef:school(tank,now)
   -- Neon and glass fish cruise as loose schools. Bottom feeders keep lower lanes.
   for _,f in ipairs(tank.fish) do
@@ -411,17 +420,24 @@ function Reef:draw(canvas,tank)
     if b.r>1 then lv_canvas_draw_line(canvas,x-1,y-1,x,y-2,0xF4FFFF,200,1) end
   end
   for _,f in ipairs(tank.fish) do
-    local x,y=f.x,f.y
-    if c.fishing==1 and tank.angling then x,y=tank.angling:position(f,now) end
-    lv_canvas_draw_img(canvas,floor(x-f.species.half_width+0.5),
-      floor(y-f.species.half_height+0.5),self:sprite_source(f))
+    if not f.belly_up then
+      local x,y=f.x,f.y
+      if c.fishing==1 and tank.angling then x,y=tank.angling:position(f,now) end
+      local w,h=f.species.half_width,f.species.half_height
+      local options
+      if f.scale and f.scale<1 then
+        options={zoom=floor(256*f.scale+.5),pivot={x=floor(w),y=floor(h)},antialias=true}
+      end
+      lv_canvas_draw_img(canvas,floor(x-w+.5),floor(y-h+.5),self:sprite_source(f),options)
+    end
   end
   local rod=tank.angling
   if rod and rod.phase=="lift" then
     local f=rod.fish
     local w,h=math.floor(f.species.half_width),math.floor(f.species.half_height)
+    local scale=rod.scale*(f.scale or 1)
     lv_canvas_draw_img(canvas,floor(rod.air_x-w+.5),floor(rod.air_y-h+.5),self:sprite_source(f),
-      {zoom=floor(rod.scale*256+.5),pivot={x=w,y=h},antialias=true})
+      {zoom=floor(scale*256+.5),pivot={x=w,y=h},antialias=true})
   end
   for _,p in ipairs(tank.food) do
     local x,y,r=floor(p.x+.5),floor(p.y+.5),p.radius
