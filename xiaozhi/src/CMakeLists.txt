@@ -276,4 +276,4 @@ if(NOT xz_loader MATCHES "if\\(ELF_SO_LINK_FLAGS\\)")
 endif()
 project_so(xiaozhi)
 add_custom_command(OUTPUT "${xz_build_dir}/so_objs/main_xiaozhi_module.o" APPEND
-    DEPENDS "${CMAKE_SOURCE_DIR}/main/host_ws.inc" "${MODULE_ABI_DIR}/module_net_clients.h" "${CMAKE_SOURCE_DIR}/main/playback.inc" "${CMAKE_SOURCE_DIR}/main/xz_memory.inc" "${CMAKE_SOURCE_DIR}/main/xz_alloc.inc" "${MODULE_ABI_DIR}/module_abi.h")
+    DEPENDS "${CMAKE_SOURCE_DIR}/main/host_ws.inc" "${CMAKE_SOURCE_DIR}/main/playback.inc" "${CMAKE_SOURCE_DIR}/main/xz_memory.inc" "${CMAKE_SOURCE_DIR}/main/xz_alloc.inc" "${MODULE_ABI_DIR}/module_abi.h")

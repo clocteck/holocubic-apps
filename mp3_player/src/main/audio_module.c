@@ -90,8 +90,7 @@ typedef struct audio_effect_settings {
 
 typedef struct audio_instance_t {
     audio_effect_settings effects;
-    module_host_api_v1 host;
-    module_task_create_ex_v1_fn task_create_ex;
+    module_host_api_v2 host;
     uint8_t producer_stack_psram;
     void *file;
     void *i2s_stream;
@@ -183,7 +182,7 @@ typedef struct audio_instance_t {
     char last_error[96];
 } audio_instance_t;
 
-static const module_host_api_v1 *s_host = NULL;
+static const module_host_api_v2 *s_host = NULL;
 static void audio_play_task_stop_internal(audio_instance_t *inst, uint32_t wait_ms);
 static void audio_play_task_exit(audio_instance_t *inst) __attribute__((noreturn));
 static void audio_producer_task_exit(audio_instance_t *inst) __attribute__((noreturn));
@@ -258,7 +257,7 @@ static int32_t audio_parse_q1000(const char *s, int32_t fallback)
 }
 
 /* 从 Lua table 读取 number 字段为 q1000，避免 dynmod 内部走 double helper。 */
-static int32_t audio_lua_q1000_field(const module_host_api_v1 *host,
+static int32_t audio_lua_q1000_field(const module_host_api_v2 *host,
                                      lua_State *L,
                                      int table_idx,
                                      const char *key,
@@ -285,7 +284,7 @@ static float audio_q1000_to_float(int32_t q)
 }
 
 /* 从 Lua table 读取 bool 字段；缺省时返回 fallback。 */
-static int audio_lua_bool_field(const module_host_api_v1 *host,
+static int audio_lua_bool_field(const module_host_api_v2 *host,
                                 lua_State *L,
                                 int table_idx,
                                 const char *key,
@@ -663,7 +662,7 @@ static void audio_set_error(audio_instance_t *inst, const char *msg)
 }
 
 /* 返回 Lua `(nil, err)`。 */
-static int push_error(lua_State *L, const module_host_api_v1 *host, const char *msg)
+static int push_error(lua_State *L, const module_host_api_v2 *host, const char *msg)
 {
     host->lua.pushnil(L);
     host->lua.pushstring(L, msg ? msg : "audio failed");
@@ -681,7 +680,7 @@ static audio_instance_t *instance_from_lua(lua_State *L)
 
 /* 注册 Lua 函数，并捕获当前实例指针。 */
 static void set_function_field(lua_State *L,
-                               const module_host_api_v1 *host,
+                               const module_host_api_v2 *host,
                                const char *key,
                                module_lua_cfunction_t fn,
                                audio_instance_t *inst)
@@ -814,7 +813,7 @@ static int audio_build_open_path(audio_instance_t *inst,
                                  char *out,
                                  size_t out_size)
 {
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     const char *name = NULL;
     const char *dir = NULL;
     size_t name_len = 0;
@@ -1832,7 +1831,7 @@ static void audio_analyze_loudness(audio_instance_t *inst, esp_audio_simple_dec_
 static int l_audio_version(lua_State *L)
 {
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     host->lua.pushstring(L, AUDIO_VERSION);
     return 1;
 }
@@ -1850,7 +1849,7 @@ static int l_audio_set_effects(lua_State *L)
         "eq1_q", "eq2_q", "eq3_q", "eq4_q", "eq5_q", "eq6_q", "eq7_q",
     };
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     int32_t volume_q = 1000;
     int32_t limiter_db_q = -500;
     int32_t limiter_peak_q = 0;
@@ -1975,7 +1974,7 @@ static int l_audio_set_effects(lua_State *L)
 static int l_audio_open(lua_State *L)
 {
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     const char *path = NULL;
     const char *type_name = "unknown";
     char path_buf[256];
@@ -2074,7 +2073,7 @@ static int l_audio_open(lua_State *L)
 static int l_audio_info(lua_State *L)
 {
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     if (!inst || !host || !inst->opened) {
         return push_error(L, host, "audio: not open");
     }
@@ -2106,7 +2105,7 @@ static int l_audio_info(lua_State *L)
 static int l_audio_prefetch(lua_State *L)
 {
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     size_t target = AUDIO_PREFETCH_CAP;
     size_t max_bytes = AUDIO_PREFETCH_READ_CHUNK;
     if (!inst || !host || !inst->opened) {
@@ -2583,7 +2582,7 @@ static void audio_play_task_stop_internal(audio_instance_t *inst, uint32_t wait_
 static int l_audio_read(lua_State *L)
 {
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     size_t want = AUDIO_DEFAULT_READ;
     size_t produced = 0;
     if (!inst || !host || !inst->opened) {
@@ -2609,7 +2608,7 @@ static int l_audio_read(lua_State *L)
 static int l_audio_i2s_start(lua_State *L)
 {
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     module_i2s_config_t cfg;
     int64_t v = 0;
     int32_t err = MODULE_OK;
@@ -2723,7 +2722,7 @@ static int l_audio_i2s_start(lua_State *L)
 static int l_audio_play_i2s(lua_State *L)
 {
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     size_t want = AUDIO_DEFAULT_READ;
     size_t produced = 0;
     size_t written = 0;
@@ -2817,7 +2816,7 @@ static int l_audio_play_i2s(lua_State *L)
 static int l_audio_i2s_play_start(lua_State *L)
 {
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     uint32_t stack_bytes = AUDIO_PLAY_TASK_STACK;
     uint32_t producer_stack_bytes = AUDIO_PRODUCER_TASK_STACK;
     int producer_stack_psram = 0;
@@ -2921,7 +2920,7 @@ static int l_audio_i2s_play_start(lua_State *L)
         host->lua.settop(L, 1);
     }
 
-    if (producer_stack_psram && !inst->task_create_ex) {
+    if (producer_stack_psram && !host->task.create_ex) {
         return push_error(L, host, "audio: PSRAM stack requires task.create_ex firmware support");
     }
     audio_play_task_stop_internal(inst, AUDIO_PLAY_TASK_STOP_WAIT_MS);
@@ -2942,7 +2941,7 @@ static int l_audio_i2s_play_start(lua_State *L)
     if (producer_stack_psram) {
         /* SD/decoder worker only: never add flash/NVS writes to this path.
          * Explicit PSRAM allocation; no hidden fallback to internal RAM. */
-        err = inst->task_create_ex("audio_fill", audio_i2s_producer_task_entry, inst,
+        err = host->task.create_ex("audio_fill", audio_i2s_producer_task_entry, inst,
                                   producer_stack_bytes, producer_priority, producer_core,
                                   MODULE_HEAP_PSRAM | MODULE_HEAP_8BIT, &inst->producer_task);
     } else {
@@ -2970,7 +2969,7 @@ static int l_audio_i2s_play_start(lua_State *L)
 static int l_audio_i2s_play_stop(lua_State *L)
 {
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     if (inst) {
         audio_play_task_stop_internal(inst, AUDIO_PLAY_TASK_STOP_WAIT_MS);
     }
@@ -2981,7 +2980,7 @@ static int l_audio_i2s_play_stop(lua_State *L)
 static int l_audio_i2s_play_pause(lua_State *L)
 {
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     int pause = 1;
     if (!inst || !host) {
         return push_error(L, host, "audio: missing instance");
@@ -2997,7 +2996,7 @@ static int l_audio_i2s_play_pause(lua_State *L)
 static int l_audio_i2s_play_state(lua_State *L)
 {
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     if (!inst || !host) {
         return push_error(L, host, "audio: missing instance");
     }
@@ -3053,7 +3052,7 @@ static int l_audio_i2s_play_state(lua_State *L)
 static int l_audio_yield(lua_State *L)
 {
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     if (!host) {
         return 0;
     }
@@ -3069,7 +3068,7 @@ static int l_audio_yield(lua_State *L)
 static int l_audio_i2s_stop(lua_State *L)
 {
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     if (inst) {
         audio_i2s_stop_internal(inst);
     }
@@ -3081,7 +3080,7 @@ static int l_audio_i2s_stop(lua_State *L)
 static int l_audio_close(lua_State *L)
 {
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     if (inst) {
         audio_close_internal(inst);
     }
@@ -3093,7 +3092,7 @@ static int l_audio_close(lua_State *L)
 static int l_audio_stats(lua_State *L)
 {
     audio_instance_t *inst = instance_from_lua(L);
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     if (!inst || !host) {
         return push_error(L, host, "audio: missing instance");
     }
@@ -3215,25 +3214,24 @@ AUDIO_MODULE_EXPORT const module_manifest_t *module_query_v1(void)
     return &s_manifest;
 }
 
-AUDIO_MODULE_EXPORT int32_t module_create_v2(module_host_resolve_v1_fn resolve,
+AUDIO_MODULE_EXPORT int32_t module_create_v2(module_host_resolve_v2_fn resolve,
                                              void *resolve_ctx,
                                              const module_open_info_t *info,
                                              void **out_instance)
 {
     audio_instance_t *inst = NULL;
-    module_host_api_v1 host;
+    module_host_api_v2 host;
     int32_t err = MODULE_OK;
     (void)info;
     if (!out_instance) {
         return MODULE_ERR_INVALID_ARG;
     }
     *out_instance = NULL;
-    module_sdk_zero_host_v1(&host);
-    err = module_sdk_resolve_host_v1(resolve, resolve_ctx, &host);
+    module_sdk_zero_host_v2(&host);
+    err = module_sdk_resolve_host_v2(resolve, resolve_ctx, &host);
     if (err != MODULE_OK) {
         return err;
     }
-    s_host = &host;
     inst = (audio_instance_t *)host.heap.calloc(1, sizeof(audio_instance_t), MODULE_HEAP_PSRAM | MODULE_HEAP_8BIT);
     if (!inst) {
         inst = (audio_instance_t *)host.heap.calloc(1, sizeof(audio_instance_t), MODULE_HEAP_INTERNAL | MODULE_HEAP_8BIT);
@@ -3242,12 +3240,6 @@ AUDIO_MODULE_EXPORT int32_t module_create_v2(module_host_resolve_v1_fn resolve,
         return MODULE_ERR_NO_MEMORY;
     }
     inst->host = host;
-    {
-        void *proc = NULL;
-        if (resolve(resolve_ctx, MODULE_PROC_TASK_CREATE_EX_V1, &proc) == MODULE_OK && proc) {
-            inst->task_create_ex = (module_task_create_ex_v1_fn)proc;
-        }
-    }
     s_host = &inst->host;
     inst->in_cap = AUDIO_IN_CAP;
     inst->prefetch_cap = AUDIO_PREFETCH_CAP;
@@ -3328,7 +3320,7 @@ AUDIO_MODULE_EXPORT int32_t module_create_v2(module_host_resolve_v1_fn resolve,
 AUDIO_MODULE_EXPORT int32_t module_luaopen_v1(void *instance, lua_State *L)
 {
     audio_instance_t *inst = (audio_instance_t *)instance;
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     if (!inst || !host) {
         return MODULE_ERR_INVALID_ARG;
     }

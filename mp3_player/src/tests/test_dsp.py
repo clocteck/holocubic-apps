@@ -40,9 +40,8 @@ def compile_native():
 #define __atomic_exchange_n(p,v,o) _InterlockedExchange((volatile long *)(p),(v))
 #define __atomic_store_n(p,v,o) _InterlockedExchange((volatile long *)(p),(v))
 typedef void *esp_audio_simple_dec_handle_t;
-typedef void *module_task_create_ex_v1_fn;
 typedef struct {struct {void (*delay)(uint32_t);void (*remove)(void *);} task;
-                struct {void (*delay)(uint32_t);} time;} module_host_api_v1;
+                struct {void (*delay)(uint32_t);} time;} module_host_api_v2;
 float audio_native_powf(float,float);
 float audio_native_sinf(float);
 float audio_native_cosf(float);

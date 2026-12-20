@@ -78,7 +78,7 @@ typedef struct software_surface_t {
 } software_surface_t;
 
 struct font_instance_t {
-    module_host_api_v1 host;
+    module_host_api_v2 host;
     uint8_t *font_data;
     size_t font_size;
     stbtt_fontinfo font;
@@ -93,7 +93,7 @@ struct font_instance_t {
     uint8_t loaded;
 };
 
-static const module_host_api_v1 *s_host = NULL;
+static const module_host_api_v2 *s_host = NULL;
 static font_instance_t *s_image_instance = NULL;
 
 static const module_manifest_t s_manifest = {
@@ -219,7 +219,7 @@ static font_instance_t *instance_from_lua(lua_State *L)
 }
 
 static void set_function_field(lua_State *L,
-                               const module_host_api_v1 *host,
+                               const module_host_api_v2 *host,
                                const char *key,
                                module_lua_cfunction_t function,
                                font_instance_t *inst)
@@ -229,7 +229,7 @@ static void set_function_field(lua_State *L,
     host->lua.setfield(L, -2, key);
 }
 
-static int push_error(lua_State *L, const module_host_api_v1 *host, const char *message)
+static int push_error(lua_State *L, const module_host_api_v2 *host, const char *message)
 {
     host->lua.pushnil(L);
     host->lua.pushstring(L, message ? message : "font operation failed");
@@ -237,7 +237,7 @@ static int push_error(lua_State *L, const module_host_api_v1 *host, const char *
 }
 
 static int option_integer(lua_State *L,
-                          const module_host_api_v1 *host,
+                          const module_host_api_v2 *host,
                           int table_index,
                           const char *key,
                           int fallback)
@@ -257,7 +257,7 @@ static int option_integer(lua_State *L,
 }
 
 static int option_boolean(lua_State *L,
-                          const module_host_api_v1 *host,
+                          const module_host_api_v2 *host,
                           int table_index,
                           const char *key,
                           int fallback)
@@ -1551,12 +1551,12 @@ FONT_MODULE_EXPORT const module_manifest_t *module_query_v1(void)
     return &s_manifest;
 }
 
-FONT_MODULE_EXPORT int32_t module_create_v2(module_host_resolve_v1_fn resolve,
+FONT_MODULE_EXPORT int32_t module_create_v2(module_host_resolve_v2_fn resolve,
                                             void *resolve_ctx,
                                             const module_open_info_t *info,
                                             void **out_instance)
 {
-    module_host_api_v1 host;
+    module_host_api_v2 host;
     font_instance_t *inst = NULL;
     int32_t result = MODULE_OK;
     (void)info;
@@ -1564,8 +1564,8 @@ FONT_MODULE_EXPORT int32_t module_create_v2(module_host_resolve_v1_fn resolve,
         return MODULE_ERR_INVALID_ARG;
     }
     *out_instance = NULL;
-    module_sdk_zero_host_v1(&host);
-    result = module_sdk_resolve_host_v1(resolve, resolve_ctx, &host);
+    module_sdk_zero_host_v2(&host);
+    result = module_sdk_resolve_host_v2(resolve, resolve_ctx, &host);
     if (result != MODULE_OK) {
         return result;
     }
@@ -1587,7 +1587,7 @@ FONT_MODULE_EXPORT int32_t module_create_v2(module_host_resolve_v1_fn resolve,
 FONT_MODULE_EXPORT int32_t module_luaopen_v1(void *instance, lua_State *L)
 {
     font_instance_t *inst = (font_instance_t *)instance;
-    const module_host_api_v1 *host = inst ? &inst->host : s_host;
+    const module_host_api_v2 *host = inst ? &inst->host : s_host;
     if (!inst || !host) {
         return MODULE_ERR_INVALID_ARG;
     }

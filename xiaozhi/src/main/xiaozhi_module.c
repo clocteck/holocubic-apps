@@ -2,7 +2,6 @@
 #include <stdint.h>
 
 #include "module_abi.h"
-#include "module_net_clients.h"
 #include "opus.h"
 
 #define XZ_MODULE_EXPORT __attribute__((visibility("default"), used))

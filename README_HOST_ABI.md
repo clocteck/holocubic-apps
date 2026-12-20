@@ -14,15 +14,15 @@ internal `SD`, `Serial`, LVGL, or lwIP symbols.
 
 ## Headers and Compatibility
 
-The only source of truth is the following file in the firmware project:
+Download the [standalone module_abi.h](xiaozhi/src/module_abi.h) and put it on the
+module's include path. Use `#include "module_abi.h"` in C or C++. The file contains
+the BLE and networking declarations. No additional project headers or firmware checkout
+are needed. The SDK is a build dependency and stays out of `package/`.
 
-```text
-src/dynmod/module_abi.h
-```
-
-Synchronize this header into the module project before compiling a `.so`. Some legacy examples
-under regular app directories include older copies of `module_abi.h`; do not use those copies to
-determine the capabilities of newer firmware.
+Firmware maintainers generate `sdk/dynmod/module_abi.h` with
+`python tools/dynmod/export_sdk.py`. The internal `src/dynmod/module_abi.h` depends
+on sibling headers and cannot be copied alone. Updating the SDK requires no firmware
+reflash. A device only exposes the functions implemented by its installed firmware.
 
 The current ABI version is `MODULE_SDK_VERSION == 0x00030000`. Functions are resolved
 individually through stable `MODULE_PROC_*` IDs. `module_host_api_v2` is only a module-local
@@ -78,13 +78,14 @@ query -> create -> luaopen -> use the module from Lua -> destroy -> dlclose
 - `module_destroy_v1()` stops tasks, closes connections, unregisters mDNS/BLE, and releases the
   instance. No module code may execute after it returns.
 
-Minimal skeleton:
+Minimal C example. Export all four symbols with default visibility. For C++, use `extern "C"` linkage.
 
 ```c
 #include "module_abi.h"
 
 typedef struct demo_instance_t {
     module_host_api_v2 host;
+    uint32_t owner;
 } demo_instance_t;
 
 static const module_manifest_t manifest = {
@@ -111,7 +112,6 @@ int32_t module_create_v2(module_host_resolve_v2_fn resolve,
     demo_instance_t *instance;
     module_host_api_v2 host;
     int32_t err;
-    (void)info;
 
     if (!resolve || !out_instance) return MODULE_ERR_INVALID_ARG;
     *out_instance = NULL;
@@ -124,8 +124,23 @@ int32_t module_create_v2(module_host_resolve_v2_fn resolve,
     if (!instance) return MODULE_ERR_NO_MEMORY;
 
     instance->host = host;
+    if (info && info->size >= offsetof(module_open_info_t, owner_token) + sizeof(info->owner_token))
+        instance->owner = info->owner_token;
     *out_instance = instance;
     return MODULE_OK;
+}
+
+int32_t module_luaopen_v1(void *instance, lua_State *L)
+{
+    demo_instance_t *demo = (demo_instance_t *)instance;
+    demo->host.lua.newtable(L);
+    return MODULE_OK;
+}
+
+void module_destroy_v1(void *instance)
+{
+    demo_instance_t *demo = (demo_instance_t *)instance;
+    if (demo) demo->host.heap.free(demo);
 }
 ```
 
@@ -154,13 +169,28 @@ if (!instance->host.socket.open || !instance->host.socket.poll) {
 | `i2s` | `begin/write/read/availableForWrite/flush/mute/end` | Audio input and output |
 | `diag` | `update_context/set_rom_path/heartbeat` | Diagnostic context after a crash |
 | `dir` | `open/open_next/name/path/is_dir/size_bytes/close` | Optional directory iteration |
-| `ble` | `open/close`, `gap_*`, `gattc_*`, `event_poll` | Optional; authorized only for background Services |
+| `ble` | `open/close`, `gap_*`, `gattc_*`, `event_poll` | Optional for foreground apps and Services, subject to owner permissions |
 | `sync` | `create_counting/create_mutex/take/give/destroy` | Optional opaque synchronization objects |
 | `socket` | `open/bind/listen/accept/connect/recv/recvfrom/send/sendto/poll/setsockopt/getsockname/shutdown/close` | Optional IPv4 TCP/UDP |
 | `netif` | `get_snapshot/wait_event` | Optional network-interface snapshots and race-free event waiting |
 | `mdns` | `service_register/service_update_txt/service_unregister` | Optional service publication |
 | `runtime` | `event_post/event_cancel` | Optional worker-to-Lua callback notification |
 | `imu` | `readRaw` | Optional cached raw six-axis sample |
+| `bt` | `open/gap_scan/event_poll/close` | Classic Bluetooth for authorized Services |
+| `ble_link` | `connect/poll/subscribe/close` | Individual BLE links |
+| `ble_peripheral` | `adv_start/gatts_register/peripheral_poll` | Advertising and GATT server |
+| `mesh` | `start/join/info/get/set/poll/close` | BLE Mesh nodes |
+| `net` | `resolve/open/accept/connect_timeout/close` | DNS, socket extensions and mDNS |
+| `http` | `create/open/fetch_headers/read/close` | HTTP and HTTPS clients |
+| `tls` | `connect/read/write/close` | TLS streams |
+| `httpd` | `route/poll/send/unroute` | HTTP and WebSocket server routes |
+| `ws` | `open/connected/send/poll/close` | WebSocket client |
+| `mqtt` | `open/subscribe/publish/poll/close` | MQTT client |
+
+These groups are optional. For calls taking an owner, save `info->owner_token` during
+`module_create_v2`. Keep handles with that owner. Run blocking network calls on workers.
+For WebSocket and MQTT, `open` starts the connection. Wait for `MODULE_NET_CLIENT_CONNECTED`
+or a positive `connected` result before sending. Close handles before unloading.
 
 Use the `module_abi.h` synchronized into the module project as the authority for exact
 prototypes, structures, and constants. The following sections focus on the newer networking
@@ -441,21 +471,23 @@ Neither the reserved `audio` group nor I2S automatically applies the shared volu
 
 ## BLE ABI Quick Reference
 
-BLE resources are authorized by owner. `module_open_info_t.owner_token` may be nonzero only when
-a module is loaded by a background Service; a regular foreground app module cannot open a BLE
-session. Only one Lua BLE owner or Host session can own the transport, even within one Service.
-BLE is an optional central/GATT-client API, not a HID decoder or a GATT-server API.
+Foreground apps and background Services can use BLE with their own `info->owner_token`.
+Call `host->ble.open(owner, NULL, &session)` to reuse the current configuration.
+Foreground apps cannot change global security settings or delete bonds. Only a Service
+can start or provision a Mesh node. Use `ble_link` for explicit connections,
+`ble_peripheral` for advertising and GATT server operations, and `mesh` for Mesh.
+The table below covers `host->ble`.
 
 | Group | Host calls |
 | --- | --- |
 | Session | `open(owner_token, cfg, &session)`, `close(session)` |
 | GAP | `gap_scan/gap_scan_stop/gap_connect/gap_disconnect/gap_pair` |
 | GATT client | `gattc_discover_services/characteristics/descriptors`, `gattc_read/write`, `gattc_exchange_mtu` |
-| Host-only extensions (not Lua `ble`) | `gap_set_connection_params`, `gap_forget_device`, `gap_clear_bonds`, `gattc_read_long`, `gattc_write_long`, `gap_get_rssi` |
+| Additional operations | `gap_set_connection_params`, `gap_forget_device`, `gap_clear_bonds`, `gattc_read_long`, `gattc_write_long`, `gap_get_rssi` |
 | Events | `event_poll(session, &event)` |
 
 Initialize the `size` field on configuration, scan and event structures; check every required
-pointer, even though SDK resolution succeeds. `open(..., NULL, ...)` uses all defaults;
+pointer, even though SDK resolution succeeds. `open(..., NULL, ...)` reuses the current configuration;
 a supplied zeroed config does not mean all defaults (set security/IO fields explicitly).
 Scanning uses milliseconds for duration and microseconds for interval/window; connection
 intervals use 1.25 ms units and supervision timeout uses 10 ms units. Addresses and UUIDs in
@@ -474,7 +506,7 @@ Discover CCCD UUID `0x2902`; never assume `value_handle + 1`. Write `01 00` for 
 No-response writes do not emit WRITE_DONE. Both notification types use IRQ 18 with `indication`.
 `gattc_read_long` emits ordered READ_RESULT chunks then READ_DONE; accumulate them for Report Map
 parsing. `gattc_write_long` accepts 1..512 bytes. Current events hold at most 244 data bytes;
-check `data_len/data_truncated`. The 32-entry queue drops its oldest event when full, so drain it
+check `data_len/data_truncated`. The queue can drop events when full, so drain it
 promptly and use operation timeouts. `rxbuf` does not resize these fixed capacities.
 
 hidpad illustrates the split: Host BLE → `.so` HID state machine/decoder → Lua calibration and
@@ -527,14 +559,13 @@ ABI 边界只传 C 函数、定长整数、POD 结构和 opaque handle，不传 
 
 ## 头文件和兼容性
 
-唯一准本是固件工程的：
+下载[单文件 module_abi.h](xiaozhi/src/module_abi.h)，放入模块的头文件搜索目录。
+C 和 C++ 源码只需 `#include "module_abi.h"`。文件已包含 BLE 和网络声明，
+无需另取其他项目头文件或固件源码。头文件只在构建时使用，无需放进 `package/`。
 
-```text
-src/dynmod/module_abi.h
-```
-
-编译 `.so` 前应把这份头同步到模块工程。普通 app 目录中某些历史示例自带的
-`module_abi.h` 可能只包含较早接口，不应据此判断新固件能力。
+固件维护者在固件仓库运行 `python tools/dynmod/export_sdk.py`，发布生成的
+`sdk/dynmod/module_abi.h`。内部的 `src/dynmod/module_abi.h` 依赖同目录的分文件，
+不能单独复制。更新 SDK 无需重刷固件，设备可用的接口仍取决于已安装的固件。
 
 当前 ABI 版本为 `MODULE_SDK_VERSION == 0x00030000`。函数通过稳定的
 `MODULE_PROC_*` ID 逐项解析；`module_host_api_v2` 只是模块本地缓存表，不作为一个
@@ -586,13 +617,14 @@ query -> create -> luaopen -> Lua 使用模块 -> destroy -> dlclose
 - `module_luaopen_v1()` 成功时返回 `MODULE_OK`，并把模块 table 留在 Lua 栈顶。
 - `module_destroy_v1()` 停任务、关连接、注销 mDNS/BLE、释放实例；返回后不能再执行模块代码。
 
-最小骨架：
+最小 C 示例。四个入口都要使用默认符号可见性，C++ 还需要 `extern "C"`。
 
 ```c
 #include "module_abi.h"
 
 typedef struct demo_instance_t {
     module_host_api_v2 host;
+    uint32_t owner;
 } demo_instance_t;
 
 static const module_manifest_t manifest = {
@@ -619,7 +651,6 @@ int32_t module_create_v2(module_host_resolve_v2_fn resolve,
     demo_instance_t *instance;
     module_host_api_v2 host;
     int32_t err;
-    (void)info;
 
     if (!resolve || !out_instance) return MODULE_ERR_INVALID_ARG;
     *out_instance = NULL;
@@ -632,8 +663,23 @@ int32_t module_create_v2(module_host_resolve_v2_fn resolve,
     if (!instance) return MODULE_ERR_NO_MEMORY;
 
     instance->host = host;
+    if (info && info->size >= offsetof(module_open_info_t, owner_token) + sizeof(info->owner_token))
+        instance->owner = info->owner_token;
     *out_instance = instance;
     return MODULE_OK;
+}
+
+int32_t module_luaopen_v1(void *instance, lua_State *L)
+{
+    demo_instance_t *demo = (demo_instance_t *)instance;
+    demo->host.lua.newtable(L);
+    return MODULE_OK;
+}
+
+void module_destroy_v1(void *instance)
+{
+    demo_instance_t *demo = (demo_instance_t *)instance;
+    if (demo) demo->host.heap.free(demo);
 }
 ```
 
@@ -662,13 +708,28 @@ if (!instance->host.socket.open || !instance->host.socket.poll) {
 | `i2s` | `begin/write/read/availableForWrite/flush/mute/end` | 音频输入输出 |
 | `diag` | `update_context/set_rom_path/heartbeat` | 崩溃后诊断上下文 |
 | `dir` | `open/open_next/name/path/is_dir/size_bytes/close` | optional 目录遍历 |
-| `ble` | `open/close`、`gap_*`、`gattc_*`、`event_poll` | optional；只授权后台 Service |
+| `ble` | `open/close`、`gap_*`、`gattc_*`、`event_poll` | 前台 App 和后台 Service 按各自权限使用 |
 | `sync` | `create_counting/create_mutex/take/give/destroy` | optional opaque 同步对象 |
 | `socket` | `open/bind/listen/accept/connect/recv/recvfrom/send/sendto/poll/setsockopt/getsockname/shutdown/close` | optional IPv4 TCP/UDP |
 | `netif` | `get_snapshot/wait_event` | optional 网卡快照和无竞态事件等待 |
 | `mdns` | `service_register/service_update_txt/service_unregister` | optional 服务发布 |
 | `runtime` | `event_post/event_cancel` | optional，worker 向 Lua 投递回调通知 |
 | `imu` | `readRaw` | optional，原始六轴缓存 |
+| `bt` | `open/gap_scan/event_poll/close` | 授权 Service 的经典蓝牙接口 |
+| `ble_link` | `connect/poll/subscribe/close` | 按连接管理 BLE |
+| `ble_peripheral` | `adv_start/gatts_register/peripheral_poll` | 广播与 GATT 服务端 |
+| `mesh` | `start/join/info/get/set/poll/close` | BLE Mesh 节点 |
+| `net` | `resolve/open/accept/connect_timeout/close` | DNS、Socket 扩展和 mDNS |
+| `http` | `create/open/fetch_headers/read/close` | HTTP 和 HTTPS 客户端 |
+| `tls` | `connect/read/write/close` | TLS 数据流 |
+| `httpd` | `route/poll/send/unroute` | HTTP 和 WebSocket 服务端路由 |
+| `ws` | `open/connected/send/poll/close` | WebSocket 客户端 |
+| `mqtt` | `open/subscribe/publish/poll/close` | MQTT 客户端 |
+
+以上新增分组均按需检查函数指针。需要 owner 的接口使用 `module_create_v2` 期间保存的
+`info->owner_token`，句柄不能跨 owner 使用。阻塞网络操作放在工作任务中。
+WebSocket 和 MQTT 的 `open` 只发起连接，收到 `MODULE_NET_CLIENT_CONNECTED`
+或 `connected` 返回 1 后再发送，卸载前关闭句柄。
 
 具体原型、结构和常量以同步到模块工程的 `module_abi.h` 为准。以下重点说明新增的网络
 接口及容易出错的生命周期规则。
@@ -930,21 +991,21 @@ Host ABI 没有独立的统一音量 getter/setter 分组。通过 Lua
 
 ## BLE ABI 速查
 
-BLE 资源按 owner 授权。只有后台 Service 加载模块时，`module_open_info_t.owner_token`
-才可能非零；普通前台 app 的模块不能打开 BLE session。全系统只有一个 Lua BLE owner
-或 Host session 可占用传输层，同一 Service 内也不能同时占用。
-BLE 是 optional 的 central/GATT client 接口，不是 HID 解码器，也不提供 GATT server。
+前台 App 和后台 Service 均可使用自己的 `info->owner_token` 访问 BLE。
+使用 `host->ble.open(owner, NULL, &session)` 复用当前配置。前台不能修改全局安全配置
+或删除绑定。只有后台 Service 可以启动 Mesh 节点或发起入网。多连接使用 `ble_link`，
+广播和 GATT 服务端使用 `ble_peripheral`，Mesh 操作使用 `mesh`。下表列出 `host->ble`。
 
 | 分组 | Host 接口 |
 | --- | --- |
 | Session | `open(owner_token, cfg, &session)`、`close(session)` |
 | GAP | `gap_scan/gap_scan_stop/gap_connect/gap_disconnect/gap_pair` |
 | GATT client | `gattc_discover_services/characteristics/descriptors`、`gattc_read/write`、`gattc_exchange_mtu` |
-| Host 独有扩展（不是 Lua `ble`） | `gap_set_connection_params`、`gap_forget_device`、`gap_clear_bonds`、`gattc_read_long`、`gattc_write_long`、`gap_get_rssi` |
+| 扩展操作 | `gap_set_connection_params`、`gap_forget_device`、`gap_clear_bonds`、`gattc_read_long`、`gattc_write_long`、`gap_get_rssi` |
 | 事件 | `event_poll(session, &event)` |
 
 配置、扫描和事件结构必须初始化 `size`；SDK 解析成功后仍要检查所需函数指针。
-`open(..., NULL, ...)` 使用全部默认值；传入清零配置不等于全部默认值，应显式设置安全和
+`open(..., NULL, ...)` 复用当前配置；传入清零配置不等于全部默认值，应显式设置安全和
 IO 字段。扫描 duration 单位为毫秒、interval/window 为微秒；连接 interval 单位为
 1.25ms，supervision timeout 为 10ms。Host 的地址和 UUID 使用文本。
 完整原型和常量以 `module_abi.h` 为准。
@@ -961,7 +1022,7 @@ NimBLE 回调只复制 POD 事件，模块在 worker/poll 中消费 `event_poll(
 WRITE_DONE。两类通知均使用 IRQ 18，以 `indication` 区分。`gattc_read_long` 按顺序输出
 多个 READ_RESULT，最后 READ_DONE，可拼接后解析 Report Map；`gattc_write_long` 接受
 1..512 字节。目前单事件最多携带 244 字节，检查 `data_len/data_truncated`。
-队列容量 32，满时丢最旧事件，应及时消费并设置操作超时；`rxbuf` 不会改变这些固定容量。
+队列满时可能丢失事件，应及时消费并设置操作超时；`rxbuf` 不会改变这些固定容量。
 
 hidpad 的分工是：Host BLE → `.so` HID 状态机/解码 → Lua 校准映射 →
 `controller.publish("ble-main", ...)` → 前台 App。其 `start/poll/on_event` 和 Web/IPC

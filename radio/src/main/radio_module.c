@@ -23,7 +23,7 @@ typedef struct {
   float b0, b1, b2, a1, a2, z1, z2;
 } biquad;
 typedef struct {
-  module_host_api_v1 host;
+  module_host_api_v2 host;
   esp_audio_simple_dec_handle_t decoder;
   void *task, *i2s;
   uint8_t *ring, *input, *output;
@@ -41,7 +41,7 @@ typedef struct {
   biquad low[2], eq[2];
   char format[8];
 } Radio;
-static const module_host_api_v1 *H;
+static const module_host_api_v2 *H;
 static const module_manifest_t manifest = {MODULE_MANIFEST_MAGIC,
                                            MODULE_SDK_VERSION,
                                            sizeof(module_manifest_t),
@@ -572,12 +572,12 @@ static void bind(lua_State *L, Radio *r, const char *k,
   H->lua.setfield(L, -2, k);
 }
 EXPORT const module_manifest_t *module_query_v1(void) { return &manifest; }
-EXPORT int32_t module_create_v2(module_host_resolve_v1_fn resolve, void *ctx,
+EXPORT int32_t module_create_v2(module_host_resolve_v2_fn resolve, void *ctx,
                                 const module_open_info_t *info, void **out) {
   (void)info;
-  module_host_api_v1 h;
+  module_host_api_v2 h;
   *out = NULL;
-  int e = module_sdk_resolve_host_v1(resolve, ctx, &h);
+  int e = module_sdk_resolve_host_v2(resolve, ctx, &h);
   if (e)
     return e;
   Radio *r = h.heap.calloc(1, sizeof(*r), PS);
