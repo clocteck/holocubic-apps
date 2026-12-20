@@ -215,7 +215,7 @@
       <div>
         <p class="kicker">首次联网引导</p>
         <h1 id="title">WiFi Setting Guide</h1>
-        <p class="summary">支持设备热点与 PC USB 串口两种配网方式，并在联网后展示设备控制入口。</p>
+        <p class="summary">打开配网应用，可通过安卓手机蓝牙、设备热点或电脑 USB 串口连接 WiFi。</p>
       </div>
     </section>
 
@@ -225,19 +225,20 @@
           <h2 id="feature-title">功能说明</h2>
           <ul class="features">
             <li><span class="badge">1</span><span><strong>等待配网</strong><p>显示设备热点、配网地址和分步操作说明，引导手机或电脑连接设备。</p></span></li>
-            <li><span class="badge">2</span><span><strong>USB 串口配网</strong><p>PCAPP 握手成功后自动显示独立串口页面，原生扫描热点并校验实际联网结果。</p></span></li>
-            <li><span class="badge">3</span><span><strong>自动识别联网状态</strong><p>持续检测 Station IP，联网成功后自动切换到网络信息界面。</p></span></li>
-            <li><span class="badge">4</span><span><strong>实时网络信息</strong><p>展示当前 WiFi、RSSI 信号强度、设备 IP 和本地域名。</p></span></li>
-            <li><span class="badge">5</span><span><strong>离线生成二维码</strong><p>由 Lua 本地编码控制地址并通过 LVGL Canvas 绘制，无需二维码接口或外部服务。</p></span></li>
-            <li><span class="badge">6</span><span><strong>中英文界面</strong><p>读取 Web 控制页保存的语言设置；简体中文显示中文，其他情况默认英文。</p></span></li>
+            <li><span class="badge">2</span><span><strong>USB 串口配网</strong><p>保留电脑控制台原有的 USB 配网流程，握手后进入串口配网页。</p></span></li>
+            <li><span class="badge">3</span><span><strong>安卓手机蓝牙配网</strong><p>小电视右上角出现蓝点后，在 HoloCubic App 里选择附近的小电视，完成系统配对后选择家庭 WiFi。配网应用退出后停止蓝牙广播。</p></span></li>
+            <li><span class="badge">4</span><span><strong>自动识别联网状态</strong><p>持续检测 Station IP，联网成功后自动切换到网络信息界面。</p></span></li>
+            <li><span class="badge">5</span><span><strong>实时网络信息</strong><p>展示当前 WiFi、RSSI 信号强度、设备 IP 和本地域名。</p></span></li>
+            <li><span class="badge">6</span><span><strong>离线生成二维码</strong><p>由 Lua 本地编码控制地址并通过 LVGL Canvas 绘制，无需二维码接口或外部服务。</p></span></li>
+            <li><span class="badge">7</span><span><strong>中英文界面</strong><p>读取 Web 控制页保存的语言设置；简体中文显示中文，其他情况默认英文。</p></span></li>
           </ul>
         </section>
 
         <section class="panel steps-panel" aria-labelledby="steps-title">
           <h2 id="steps-title">使用方法</h2>
           <ol class="steps">
-            <li><span class="badge">1</span><span><strong>连接设备热点</strong><p>使用手机或电脑连接设备屏幕上显示的热点。</p></span></li>
-            <li><span class="badge">2</span><span><strong>完成 WiFi 配置</strong><p>等待配网页自动弹出，或打开屏幕所示的配网地址。</p></span></li>
+            <li><span class="badge">1</span><span><strong>选择配网方式</strong><p>在安卓 App 中选择附近的小电视，或用电脑通过 USB 连接。没有蓝点时也可以连接设备热点。</p></span></li>
+            <li><span class="badge">2</span><span><strong>完成 WiFi 配置</strong><p>用手机 App 或电脑控制台选择家庭 WiFi 并输入密码。使用设备热点时，请打开屏幕所示的配网地址。</p></span></li>
             <li><span class="badge">3</span><span><strong>进入控制网页</strong><p>联网成功后，扫描二维码，或使用设备 IP / clocteck-cubic.local 访问控制页。</p></span></li>
           </ol>
         </section>
@@ -246,7 +247,7 @@
       <section class="panel" aria-labelledby="info-title">
         <h2 id="info-title">应用信息</h2>
         <div class="meta">
-          <div class="meta-item"><span class="label">版本号</span><span class="value">2.2.3</span></div>
+          <div class="meta-item"><span class="label">版本号</span><span class="value">2.3.1</span></div>
           <div class="meta-item"><span class="label">屏幕尺寸</span><span class="value">320 × 240</span></div>
           <div class="meta-item"><span class="label">安装包大小</span><span class="value">约 530 KB</span></div>
           <div class="meta-item"><span class="label">设备控制域名</span><span class="value">clocteck-cubic.local</span></div>

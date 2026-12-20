@@ -1,90 +1,43 @@
-# WiFi Setting Guide
+# WiFi 配网 2.3.1
 
-WiFi Setting Guide 是适配 HoloCubic 320 × 240 屏幕的首次联网引导 app。设备未联网时显示热点与配网地址；PCAPP 完成 USB 串口握手后自动切换到独立串口配网页；获得 Station IP 后自动切换到成功页，展示 WiFi、RSSI、IP、域名和控制网页二维码。
+这是供 HoloCubic 320 × 240 小电视使用的前台应用。整个 `wifi_guide` 目录对应 `/sd/apps/wifi_guide/`，其中 `app.info` 和 `main.lua` 直接位于包根目录。新文件 `ble_setup.lua` 必须与入口一起部署。
 
-## 2.2.3 更新内容
+## 三种配网方式
 
-- 精简等待页和联网成功页，补充浏览器访问、进入和退出应用的提示。
-- 最小字号调整至 12 像素，域名保持单行显示。
-- 中文界面使用精简字库，按需加载 WiFi 名称字库，字形头按字节对齐。
+1. **安卓蓝牙**。打开小电视的「WiFi 配网」，确认小电视右上角的蓝色圆点亮起，在安卓 HoloCubic App 中选择附近的小电视。按手机系统提示配对，选择家庭 WiFi，输入密码，等待小电视显示 IP。短名取自设备热点尾四位，兼容默认的 STA MAC 后缀。开发版固件默认使用无输入输出的系统配对，无需在设备端输入 PIN。配对加密不等于人工身份确认，请在可信环境中操作。
+2. **设备热点**。手机或电脑连接屏幕上显示的热点，扫码或打开 192.168.18.1，选择家庭 WiFi。完成后将手机连回同一局域网。
+3. **电脑 USB**。使用数据线连接电脑，在 PC Station 中选择串口。保留原有 `@CUBIC_WIFI/1 ` 前缀、换行分帧、hello 握手和 scan_format=items 逐项响应，也支持单次扫描结果。电脑与手机不能并发改写 WiFi，另一端会收到 busy。
 
-## 2.2.2 更新内容
+连接成功后显示 SSID、信号强度、IP、设备域名与网页二维码。HOME 和手柄 HOME / Select 均可退出。简体中文与英语沿用原有字库，蓝牙开启时右上角显示蓝色圆点，不覆盖原有说明。
 
-- 重排中英文等待配网和成功页面：纯黑背景、信息左对齐，右侧使用更大的二维码。
-- 控制页面提示居中显示在二维码下方，调整 IP、分隔线和域名间距，避免文字重叠。
-- 读取设备真实热点名称；无法直接读取时，使用 Station MAC 地址后四位生成热点后缀。
-- 串口 WiFi 扫描支持逐条发送结果，避免较长扫描列表导致串口数据截断；保留旧客户端格式。
-- 新增中英文四页 HTML 布局预览。预览中的网络信息为示例，设备运行时读取实际数据。
+## 设备端要求
 
-## 2.2.1 更新内容
+- 需固件开放前台 Lua 外设接口 `ble.gatts_register`、`ble.peripheral_poll` 及 `ble.link.peer_info` 等。旧固件缺失这些接口，或与其他蓝牙用途有资源冲突时，热点和 USB 串口仍可使用。蓝牙不是常驻后台服务。
+- 经典蓝牙手柄占用控制器时，若注册返回 -8，右上角蓝点保持熄灭，每 3.6 秒重试注册。手动停用经典手柄并释放控制器后，无需重开配网页。其他注册错误不自动重试。配网页不会强制断开手柄。
+- 仅应用打开期间广播。手机断开后取消旧请求、丢弃收发队列，仍停留在应用时重新广播。退出应用会清理计时器、断开蓝牙并注销服务。再次配对若系统提示原配对记录已失效，可从安卓系统中解除旧配对后重试。
+- 使用现有原生 `wifi.sta.scan/config/connect` 和 WiFi 状态事件。系统 HTTP 接口保留作可用性后备。WiFi 的保存由设备原有配置接口完成，应用不把密码回显到屏幕、USB 或蓝牙响应。
 
-- 将经过实机验证的 USB 串口配网功能整合到 WiFi Setting Guide，无需再打开独立配网 App。
-- PCAPP 串口握手成功后自动切换到独立串口配网页面。
-- 使用原生 `wifi.sta.scan/config/connect` 完成热点扫描和联网，设备离线时也可工作。
-- 串口配网页面新增当前 WiFi SSID 和 IP 地址；未联网时明确显示“未连接”。
-- 根据 WiFi 鉴权断连原因识别常见密码错误，并在设备与 PCAPP 中显示“WiFi 密码错误”。
-- 修复串口已连接但设备未响应时的引导文字，提示用户在设备上打开 WiFi Setting Guide App。
-- 联网成功后自动返回配网成功页面，并继续显示信号、IP、域名及控制页面二维码。
+## BLE 协议
 
-## 主要功能
+| 功能 | UUID | 属性 |
+| --- | --- | --- |
+| Service | ba8c4301-2d51-49b6-bb94-90ff47f35b01 | 完整 UUID 与名称均在广播内 |
+| RX | ba8c4302-2d51-49b6-bb94-90ff47f35b01 | WRITE，手机逐片等待响应 |
+| TX | ba8c4303-2d51-49b6-bb94-90ff47f35b01 | NOTIFY，手机先订阅 |
 
-- 等待配网与配网成功两套纯黑界面，全部使用 LVGL 绝对坐标布局。
-- 集成原生串口配网页面，使用 `wifi.sta.scan/config/connect` 完成离线扫描、鉴权和联网，不依赖设备 HTTP 接口。
-- 读取 `/sd/apps/settings.json` 的 `language`、`locale` 或 `lang`；仅 `zh-CN` / `zh-Hans` 使用中文，缺失或其他语言默认英文。
-- 通过设备本地 `/api/system/state` 获取网络状态。
-- RSSI 规则与 Web 控制页一致：优先使用扫描列表第一条同名 SSID 的 `rssi`，缺失时回退到 `sta_rssi`。
-- Lua 内置 QR Version 2-L 编码、Reed–Solomon 纠错与 Canvas 绘制，不依赖 `lv_qrcode_*` 或外部二维码服务。
-- 定时检查联网状态、语言和信号强度；退出时释放定时器、按键监听和字体资源。
+UTF-8 JSON + LF，蓝牙不使用 UART 前缀。单片最多 20 字节，TX 每 30 ms 发送一片。请求行最大 512 字节，待发送队列最多 8 帧、合计 8192 字节。按字节拼接后解码，支持跨分片中文。超过上限或接收事件丢失时断开当前会话。
 
-## 文件说明
+| cmd | 请求字段 | 响应状态 |
+| --- | --- | --- |
+| hello | id 为十进制数字字符串，每次新连接需要重新握手 | ready 同时返回 app=wifi_guide、device 和 encrypted=true |
+| scan | id | scan_result，networks 含 ssid、rssi、auth |
+| provision | id、ssid、pwd | connecting，然后 success 含 ip、ssid，或 error 含 message 及可用的 reason |
+| status | id | idle、connecting 或 success |
 
-```text
-app.info                 app 元信息
-main.lua                 设备端入口
-main.png                 launcher 图标
-info.html                launcher 中文介绍页
-main.html                等待配网 HTML 设计稿
-success.html             配网成功 HTML 设计稿
-font/*.bin               LVGL 中文字体
-assets/*                 设计资源
-```
+未加密只能得到 pair_required。配网前再次确认当前连接的世代标识与加密状态。每个异步请求绑定原连接，断开重连时即便重复使用相同 id，过期结果也不会送到新会话。
 
-设备端字体路径：
+## 本地验证
 
-```text
-/sd/apps/wifi_guide/font/ui_cn_13.bin
-/sd/apps/wifi_guide/font/msyh_cn_13.bin
-/sd/apps/wifi_guide/font/18chinese.bin
-```
+安装 Python 的 lupa 后，在设备目录上级运行 `python device/tests/test_wifi_guide.py`。测试用 Lua 5.3 执行实际入口与 BLE 模块，模拟 UART、WiFi、定时器及 GATT。运行测试不访问真机。固件 1.221 上已验证加密蓝牙恢复、USB 串口恢复、热点 HTTP 接口恢复和 Q36 共存。真机安卓配对与热点切换、屏幕观感仍待核验。
 
-## HTML 预览
-
-等待配网页：
-
-```text
-main.html
-main.html?ssid=clocteck-cubic&portal=192.168.18.1
-```
-
-成功页：
-
-```text
-success.html
-success.html?wifi=HomeWiFi&db=-62&ip=192.168.0.188
-```
-
-HTML 文件用于设计预览；设备实际界面由 `main.lua` 使用 LVGL 绘制。
-
-## 部署
-
-将整个 package 内容复制到：
-
-```text
-/sd/apps/wifi_guide/
-```
-
-然后调用 `app.rescan()` 或重启设备。运行 app 后可按 HOME 键返回。
-
-### 中英文布局预览
-
-打开 `preview.html` 查看四页。`main.html` / `main-en.html` 为等待配网，`success.html` / `success-en.html` 为配网成功。
+包内的 main.html、success.html、preview.html 是原有热点及联网页面的静态参考，运行时界面由 main.lua 绘制。
