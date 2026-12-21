@@ -17,9 +17,9 @@ function element(tag=""){
 }
 for(const m of html.matchAll(/\bid="([^"]+)"/g))element().id=m[1];
 for(const m of html.matchAll(/<select id="([^"]+)">([\s\S]*?)<\/select>/g)){
-  for(const o of m[2].matchAll(/<option value="(-?\d+)">/g))nodes[m[1]].add({value:o[1]});
+  for(const o of m[2].matchAll(/<option value="(-?\d+)"[^>]*>/g))nodes[m[1]].add({value:o[1]});
 }
-const document={hidden:true,body:element(),getElementById:id=>nodes[id],
+const document={documentElement:{lang:"zh-CN"},hidden:true,body:element(),getElementById:id=>nodes[id],
   querySelectorAll:()=>[],createElement:element};
 const ctx=vm.createContext({document,Event,location:{assign(url){navigated=url}},Option:class{constructor(text,value){this.text=text;this.value=value}},
   setTimeout(fn,ms){timers.set(++nextTimer,{fn,ms});return nextTimer},clearTimeout(id){timers.delete(id)},
@@ -34,10 +34,21 @@ const ctx=vm.createContext({document,Event,location:{assign(url){navigated=url}}
     return {ok:true,json:async()=>structuredClone(state)};
   }
 });
+vm.runInContext(fs.readFileSync("CyberAquarium/package/labels.js","utf8"),ctx);
 vm.runInContext(fs.readFileSync("CyberAquarium/package/espresso-ui.js","utf8"),ctx);
 vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],ctx);
+const copy=vm.runInContext("labels",ctx);
+for(const [,key] of html.matchAll(/data-(?:i|aria)="([^"]+)"/g))assert.ok(copy[key],key);
+for(const [key,row] of Object.entries(copy)){
+  assert.equal(row.length,5,key);
+  assert.doesNotMatch(row[2]+row[4],/[\u3400-\u9fff]/,key);
+  for(const value of row){
+    assert.ok(value,key);
+    assert.deepEqual(value.match(/\{\d+\}/g),row[0].match(/\{\d+\}/g),key);
+  }
+}
 const keys=vm.runInContext("fields.slice()",ctx);
-let state={revision:1,token:"fixture",asset_dir:"/sd/apps/CyberAquarium/espresso",random_bg:2,
+let state={language:"zh-CN",revision:1,token:"fixture",asset_dir:"/sd/apps/CyberAquarium/espresso",random_bg:2,
   reef_presets:[[2,1,1,1,1,1],[4,2,2,1,2,1],[4,4,4,3,3,2]],
   config:Object.fromEntries(keys.map(k=>[k,0]))};
 Object.assign(state.config,{style:1,neon_fps:20,chibi_plants:2,hunger:2,portion:2,reef_bg:5,reef_density:2,interval:60,
@@ -83,6 +94,18 @@ function flush(){
   assert.equal(nodes.choices.children.length,17);
   const [cowfish,custom,empty]=nodes.choices.children.slice(14);
   assert.equal(cowfish.children[1].textContent,"牛角鱼");
+  // Language can change independently of the config revision during a pending edit.
+  document.hidden=false;
+  for(const [tag,name] of [["zh-TW","牛角魚"],["ja","コンゴウフグ"],["de","Kuhkofferfisch"],["en","Longhorn cowfish"],["zh-CN","牛角鱼"]]){
+    state.language=tag;
+    await vm.runInContext("poll()",ctx);
+    assert.equal(document.documentElement.lang,tag);
+    assert.equal(nodes.reef_light.value,"2");
+    assert.equal(cowfish.children[1].textContent,name);
+    assert.equal(nodes.espresso.hidden,false);
+    assert.equal(posts,1);
+  }
+  document.hidden=true;
   assert.equal(cowfish.firstElementChild.style.backgroundPositionX,"100%");
   assert.equal(custom.disabled,true);
   slots[3].click();nodes.choices.children[12].click();
@@ -144,6 +167,17 @@ function flush(){
   assert.equal(nodes.espresso.hidden,true);
   await flush();assert.equal(lastRequest.config.style,3);assert.equal(lastRequest.config.chibi1,4);
   assert.equal(lastRequest.config.chibi_plants,6);
+  document.hidden=false;
+  state.notice={error:"readFrame",asset:"q4"};
+  await vm.runInContext("poll()",ctx);
+  assert.equal(nodes.notice.textContent,"无法读取鱼的动作帧 q4");
+  state.language="en";
+  await vm.runInContext("poll()",ctx);
+  assert.equal(nodes.notice.textContent,"Cannot read fish frame q4");
+  delete state.notice;
+  await vm.runInContext("poll()",ctx);
+  assert.equal(nodes.notice.textContent,"");
+  document.hidden=true;
   nodes.home.href="/main";
   nodes.home.click({preventDefault(){throw Error("clean form should use native navigation")}});
   hold=true;nodes.reefStyle.click();

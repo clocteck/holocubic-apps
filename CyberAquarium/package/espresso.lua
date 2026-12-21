@@ -139,14 +139,14 @@ function Reef:load_bitmap(key)
     local index=tonumber(pose)+(side=="l" and poses or 0)
     local path=self.dir..folder..prefix..id..".pak"
     local data=self:read_pose(path,kind,poses,count,index)
-    if not data then return false,"无法读取鱼的动作帧 "..key end
+    if not data then return false,{error="readFrame",asset=key} end
     local frame=self:make_pose(kind,data)
-    if not frame then return false,"无法准备鱼的画面 "..key end
+    if not frame then return false,{error="prepareFrame",asset=key} end
     self.cache[key]=frame
     return true
   end
   local ok,h=pcall(lv_img_load_bmp565,self.dir..folder..key..".bmp")
-  if not ok or type(h)~="number" or h<=0 then return false, "无法载入鱼缸素材 "..key end
+  if not ok or type(h)~="number" or h<=0 then return false, {error="loadAsset",asset=key} end
   self.cache[key]={handle=h}
   return true
 end

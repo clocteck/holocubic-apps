@@ -194,5 +194,33 @@ do
   assert(pond.config.fishing==1 and mic.level==0 and saved.revision==2 and writes==2)
   file.putcontents=function()return false end
   web:toggle_fishing(pond,mic);assert(pond.config.fishing==1 and web.revision==2)
+  assert(web.notice.error=="modeUnsaved")
+
+  -- A language change does not touch the aquarium's own revision or SD slots.
+  local routes,settings={},nil
+  httpd={GET="GET",POST="POST",start=function()end,
+    dynamic=function(_,path,handler) routes[path]=handler end}
+  file.getcontents=function(path)
+    assert(path=="/sd/apps/settings.json")
+    return settings
+  end
+  sjson.decode=function(raw) return assert(raw) end
+  mic.rms=0
+  web:start(pond,mic,nil,{})
+  assert(routes["/CyberAquarium/labels.js"])
+  local function check_language(doc,expected)
+    settings=doc
+    routes["/CyberAquarium/state"]()
+    assert(saved.language==expected and saved.revision==2 and writes==2)
+  end
+  check_language(nil,"zh-CN")
+  check_language({language="zh_Hant_HK"},"zh-TW")
+  check_language({lang="zh-MO"},"zh-TW")
+  check_language({language="zh-Hans"},"zh-CN")
+  check_language({locale="ja-JP"},"ja")
+  check_language({language="DE_de",locale="ja"},"de")
+  check_language(nil,"de")
+  check_language({language="en-US"},"en")
+  check_language({language="fr"},"en")
 end
 print("PASS randomized tackle, sway, bait contact, reel windows, respawn, feed lockout and backward tilt")

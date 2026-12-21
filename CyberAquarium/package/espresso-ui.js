@@ -1,9 +1,8 @@
 // Aquarium Espresso place order and species names follow the upstream SET command.
 const EspressoUI = (() => {
-  const names=["随机","霓虹灯鱼","孔雀鱼","黑裙鱼","鼠鱼","大和沼虾","银燕子鱼","玻璃猫鱼","帆鳍摩利","潜水艇鱼","月光鱼","条纹鳉","小丑鳅","拉氏鳉","自定义鱼图","空位","牛角鱼"];
   // Sprite columns follow the picker order. Saved IDs 14 and 15 stay reserved.
   const fishIds=[1,2,3,4,5,6,7,8,9,10,11,12,13,16];
-  const slots=["霓虹灯鱼群","同游鱼群","主鱼群","伴游鱼群","中层鱼群","底层鱼群"];
+  const slotCount=6;
   const el=id=>document.getElementById(id);
   const fieldNames=["reef_bg","reef_density","reef_light","reef_air"];
   const slotButtons=[],choiceButtons=[];
@@ -18,11 +17,11 @@ const EspressoUI = (() => {
     const input=node("input");input.type="hidden";input.id=id;
     fieldNames.push(id);el("slots").append(input);
   }
-  for(let i=0;i<slots.length;i++){
+  for(let i=0;i<slotCount;i++){
     addField("reef_count"+(i+1));
     if(i>0)addField("reef_slot"+i);
     const tab=node("button","slot");
-    const group=node("strong","",slots[i]),detail=node("small");
+    const group=node("strong","",tr("slot"+i)),detail=node("small");
     tab.type="button";tab.append(group,detail);
     tab.addEventListener("click",()=>{activeSlot=i;refreshPicker()});
     el("slots").append(tab);slotButtons.push({tab,detail});
@@ -39,7 +38,7 @@ const EspressoUI = (() => {
       if(id===14)icon.className+=" custom";
       icon.textContent=id===0?"⤨":id===14?"▧":"—";
     }
-    button.append(icon,node("span","",names[id]));
+    button.append(icon,node("span","",tr("fish"+id)));
     button.addEventListener("click",()=>chooseField("reef_slot"+activeSlot,id));
     el("choices").append(button);choiceButtons[id]=button;
   });
@@ -51,22 +50,26 @@ const EspressoUI = (() => {
   }
   el("reefLess").addEventListener("click",()=>adjustCount(-1));
   el("reefMore").addEventListener("click",()=>adjustCount(1));
+  function translate(){
+    slotButtons.forEach(({tab},i)=>tab.firstElementChild.textContent=tr("slot"+i));
+    choiceButtons.forEach((button,id)=>button.children[1].textContent=tr("fish"+id));
+  }
   function refreshPicker(){
     let total=0;
     slotButtons.forEach(({tab,detail},i)=>{
       const species=speciesAt(i),count=species===15?0:countAt(i);
       total+=count;
-      detail.textContent=(i===0?"固定鱼种":names[species])+" · "+count+" 条";
+      detail.textContent=(i===0?tr("fixed"):tr("fish"+species))+" · "+tr("fishUnit",count);
       tab.setAttribute("aria-pressed",String(i===activeSlot));
     });
-    el("fixedSchool").textContent="共 "+total+" 条";
+    el("fixedSchool").textContent=tr("total",total);
     const selected=speciesAt(activeSlot),count=selected===15?0:countAt(activeSlot);
-    el("pickerLabel").textContent=slots[activeSlot];
+    el("pickerLabel").textContent=tr("slot"+activeSlot);
     el("reefQuantity").textContent=count+" / 4";
     el("reefLess").disabled=count<=0;
     el("reefMore").disabled=selected===15 || count>=4;
-    el("reefLess").setAttribute("aria-label","减少"+slots[activeSlot]+"数量");
-    el("reefMore").setAttribute("aria-label","增加"+slots[activeSlot]+"数量");
+    el("reefLess").setAttribute("aria-label",tr("minus",tr("slot"+activeSlot)));
+    el("reefMore").setAttribute("aria-label",tr("plus",tr("slot"+activeSlot)));
     el("choices").hidden=activeSlot===0;
     choiceButtons.forEach((b,i)=>b.setAttribute("aria-pressed",String(i===selected)));
   }
@@ -91,7 +94,7 @@ const EspressoUI = (() => {
     const hasBg=!!s.bg_image || !!el("bgFile").files.length;
     el("reef_bg").querySelector('[value="8"]').disabled=!hasBg;
     choiceButtons[14].disabled=!hasFish;
-    choiceButtons[14].title=hasFish?"":"请先导入自定义鱼图";
+    choiceButtons[14].title=hasFish?"":tr("needFish");
     const thumb=choiceButtons[14].firstElementChild;
     if(s.fish_image){
       const path=assetDir+"/user"+s.fish_image+"r0.bmp";
@@ -132,7 +135,7 @@ const EspressoUI = (() => {
   function badImage(msg){return Object.assign(new Error(msg),{badImage:true})}
   async function decode(file){
     const url=URL.createObjectURL(file),img=new Image();
-    try {await new Promise((ok,fail)=>{img.onload=ok;img.onerror=()=>fail(badImage("图片解码失败，请重新选择"));img.src=url});return img}
+    try {await new Promise((ok,fail)=>{img.onload=ok;img.onerror=()=>fail(badImage("decode"));img.src=url});return img}
     finally{URL.revokeObjectURL(url)}
   }
   async function importImage(file,fish,folder,id){
@@ -143,11 +146,11 @@ const EspressoUI = (() => {
     ctx.drawImage(img,(w-sw)/2,(h-sh)/2,sw,sh);
     const send=async(name,c)=>{
       const r=await fetch("/api/system/fs/upload?path="+encodeURIComponent(folder+"/"+name+".bmp"),{method:"PUT",headers:{"Content-Type":"application/octet-stream"},body:bmp(c,!fish)});
-      if(!r.ok) throw Error("图片保存失败，请检查 SD 卡");
+      if(!r.ok) throw Object.assign(new Error("saveImage"),{uploadFailed:true});
     };
     if(!fish){await send("userbg"+id,fitBackdrop(base));return}
     const rgba=ctx.getImageData(0,0,w,h).data;
-    if(!rgba.some((n,i)=>i%4===3 && n>=100)) throw badImage("鱼图是全透明的，请重新选择");
+    if(!rgba.some((n,i)=>i%4===3 && n>=100)) throw badImage("transparent");
     for(const side of ["l","r"])for(let pose=0;pose<10;pose++){
       const c=canvas(w,h),g=c.getContext("2d");
       if(side==="l"){g.translate(w,0);g.scale(-1,1)}
@@ -161,6 +164,6 @@ const EspressoUI = (() => {
     }
   }
   function generation(){const n=new Uint32Array(1);crypto.getRandomValues(n);return 1+(n[0]%16777215)}
-  return {fieldNames,mode,setOptions,importImage,generation};
+  return {fieldNames,translate,mode,setOptions,importImage,generation};
 
 })();

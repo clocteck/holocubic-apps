@@ -6,65 +6,141 @@
 <style>
   :root { color-scheme: dark; background: #000; color: #e4fff9; font: 14px/1.55 system-ui, sans-serif }
   body { max-width: 480px; margin: auto; padding: 18px }
-  header { display: flex; align-items: center; gap: 12px }
-  header div { flex: 1 }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+  header div { flex: 1 1 130px; overflow-wrap: anywhere }
+  footer { overflow-wrap: anywhere }
   img { width: 54px; height: 54px; border: 1px solid #284943; border-radius: 8px }
   h1 { font-size: 17px; line-height: 1.2; margin: 0 }
   h2 { font-size: 16px; margin: 18px 0 4px }
   .credit { font-size: 13px; color: #9ac6bc; margin: 0 }
   header p { color: #9ac6bc; margin: 4px 0 0 }
-  button { background: #000; color: #a5e9dc; border: 1px solid #40655f; border-radius: 4px; padding: 5px 8px }
-  button:focus-visible { outline: 2px solid #45f4de; outline-offset: 2px }
+  select { background: #000; color: #a5e9dc; border: 1px solid #40655f; border-radius: 4px; padding: 5px 8px }
+  select:focus-visible { outline: 2px solid #45f4de; outline-offset: 2px }
   ul { padding-left: 20px; margin: 15px 0 }
   li + li { margin-top: 5px }
   footer { color: #9ab0aa; font-size: 12px }
   a { color: inherit }
 </style>
 <header>
-  <img alt="赛博鱼缸图标" width="54" height="54" src="data:image/png;base64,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">
-  <div><h1>赛博鱼缸</h1><p data-zh="霓虹、线条、写实与 Q 版像素鱼缸" data-en="Neon, line-art, realistic and chibi pixel aquariums">霓虹、线条、写实与 Q 版像素鱼缸</p></div>
-  <button type="button" aria-label="切换至英文">EN</button>
+  <img alt="" width="54" height="54" src="data:image/png;base64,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">
+  <div><h1 data-i="app">赛博鱼缸</h1><p data-i="styles">霓虹、线条、写实与 Q 版像素鱼缸</p></div>
+  <select id="language" aria-label="语言">
+    <option value="" data-i="auto">跟随系统</option>
+    <option value="zh-CN">简体中文</option><option value="zh-TW">繁體中文</option>
+    <option value="en">English</option><option value="ja">日本語</option><option value="de">Deutsch</option>
+  </select>
 </header>
 <ul>
-  <li data-zh="霓虹鱼缸可选 20 或 25 FPS，支持动态水面、缸底生物和捕水母伙伴。" data-en="The neon tank offers 20 or 25 FPS, animated water, bottom dwellers and jellyfish-catching companions.">霓虹鱼缸可选 20 或 25 FPS，支持动态水面、缸底生物和捕水母伙伴。</li>
-  <li data-zh="线条鱼缸水位为 75%，静置超过 20 秒后水面逐渐回正。倾斜或摇晃设备，水面、鱼群和鱼粮随之运动。" data-en="The line-art tank is 75% full. After 20 seconds at rest the water slowly levels. Tilt or shake it to move the water, fish and food.">线条鱼缸水位为 75%，静置超过 20 秒后水面逐渐回正。倾斜或摇晃设备，水面、鱼群和鱼粮随之运动。</li>
-  <li data-zh="定时、摇晃、拍手或轻敲都能投喂。每次在 0.6 秒内按所选档位落完 3–8 粒，每粒落点在同一段 50 像素宽的水面内随机选取，鱼会逐粒进食。" data-en="Feed on a timer, by shaking, clapping or tapping. Each serving drops 3–8 pellets depending on the selected portion within 0.6 seconds at independent random positions within a 50-pixel patch.">定时、摇晃、拍手或轻敲都能投喂。每次在 0.6 秒内按所选档位落完 3–8 粒，每粒落点在同一段 50 像素宽的水面内随机选取，鱼会逐粒进食。</li>
-  <li data-zh="线条模式的大鱼和小鱼各最多 10 条，可在控制页调整鱼种、数量、水草、气泡、螃蟹、出粮量和饥饿程度。水母的伞盖呈橙黄、触须渐变为蓝白。枝叶草、铜钱草与羽叶草可混种，共 0–6 丛，鱼嘴和草尖都会冒泡。" data-en="Stock up to 10 large and 10 small line fish. Adjust the stock, plants, bubbles, crabs and feeding on the control page. Add a jellyfish with an amber bell and ice-blue tentacles, and mix up to six clumps of kelp, pennywort or feather plants. Bubbles rise from fish mouths and plant tips.">线条模式的大鱼和小鱼各最多 10 条，可在控制页调整鱼种、数量、水草、气泡、螃蟹、出粮量和饥饿程度。水母的伞盖呈橙黄、触须渐变为蓝白。枝叶草、铜钱草与羽叶草可混种，共 0–6 丛，鱼嘴和草尖都会冒泡。</li>
+  <li data-i="neon">霓虹鱼缸可选 20 或 25 FPS，支持动态水面、缸底生物和捕水母伙伴。</li>
+  <li data-i="line">线条鱼缸水位为 75%，静置超过 20 秒后水面逐渐回正。倾斜或摇晃设备，水面、鱼群和鱼粮随之运动。</li>
+  <li data-i="food">定时、摇晃、拍手或轻敲都能投喂。每次在 0.6 秒内按所选档位落完 3–8 粒，每粒落点在同一段 50 像素宽的水面内随机选取，鱼会逐粒进食。</li>
+  <li data-i="stock">线条模式的大鱼和小鱼各最多 10 条，可在控制页调整鱼种、数量、水草、气泡、螃蟹、出粮量和饥饿程度。水母的伞盖呈橙黄、触须渐变为蓝白。枝叶草、铜钱草与羽叶草可混种，共 0–6 丛，鱼嘴和草尖都会冒泡。</li>
 
-  <li data-zh="Q 版鱼缸以 25 FPS 为目标，纯黑背景上有八种可选像素生物，可选 2、4 或 6 丛水草。" data-en="The chibi tank targets 25 FPS and offers eight pixel-art species on a black background, with a choice of two, four or six aquatic plant clumps.">Q 版鱼缸以 25 FPS 为目标，纯黑背景上有八种可选像素生物，可选 2、4 或 6 丛水草。</li>
-  <li data-zh="写实模式目标为 30 FPS，可选牛角鱼等 14 种生物、六种缸景、六组鱼群（每群 0–4 条）、气石与水波光影，也可导入背景和透明鱼图。" data-en="The realistic mode targets 30 FPS with 14 species including the longhorn cowfish, six aquascapes, six fish groups of up to four each, air stones, light ripples and custom images.">写实模式目标为 30 FPS，可选牛角鱼等 14 种生物、六种缸景、六组鱼群（每群 0–4 条）、气石与水波光影，也可导入背景和透明鱼图。</li>
-  <li data-zh="设备沿 Y 方向后倾超过 35°，保持超过 2.5 秒即可切换钓鱼与观赏，也可在控制页切换，短按设备 Home 或手柄 A 抛竿、收竿。钓鱼时暂停投喂。摇晃会带动鱼线与鱼饵，咬饵时鱼线下顿并散出粮屑，钓获飞入计数后 15 秒会有新鱼从缸边游入。长按设备 Home 或按手柄 Select / Home 退出应用。" data-en="Tilt backward past 35 degrees for more than 2.5 seconds to switch between fishing and viewing, or use the control page. Tap device Home or controller A to cast and reel. Feeding pauses while fishing. The line sways with the water. Watch for a tug and crumbs. Each catch flies to the counter and a new fish swims in 15 seconds later. Hold device Home or press controller Select / Home to exit.">设备沿 Y 方向后倾超过 35°，保持超过 2.5 秒即可切换钓鱼与观赏，也可在控制页切换，短按设备 Home 或手柄 A 抛竿、收竿。钓鱼时暂停投喂。摇晃会带动鱼线与鱼饵，咬饵时鱼线下顿并散出粮屑，钓获飞入计数后 15 秒会有新鱼从缸边游入。长按设备 Home 或按手柄 Select / Home 退出应用。</li>
+  <li data-i="pixel">Q 版鱼缸以 25 FPS 为目标，纯黑背景上有八种可选像素生物，可选 2、4 或 6 丛水草。</li>
+  <li data-i="real">写实模式目标为 30 FPS，可选牛角鱼等 14 种生物、六种缸景、六组鱼群（每群 0–4 条）、气石与水波光影，也可导入背景和透明鱼图。</li>
+  <li data-i="fishing">设备沿 Y 方向后倾超过 35°，保持超过 2.5 秒即可切换钓鱼与观赏，也可在控制页切换，短按设备 Home 或手柄 A 抛竿、收竿。钓鱼时暂停投喂。摇晃会带动鱼线与鱼饵，咬饵时鱼线下顿并散出粮屑，钓获飞入计数后 15 秒会有新鱼从缸边游入。长按设备 Home 或按手柄 Select / Home 退出应用。</li>
 </ul>
-<h2 data-zh="高级选项 · 鱼群成长与互动" data-en="Advanced options · Fish growth and behavior">高级选项 · 鱼群成长与互动</h2>
-<p class="credit"><span data-zh="原功能贡献者" data-en="Original features contributed by">原功能贡献者</span>
-  <a href="https://github.com/xianggucha" target="_blank" rel="noopener noreferrer">香菇茶 (@xianggucha)</a> ·
+<h2 data-i="advanced">高级选项 · 鱼群成长与互动</h2>
+<p class="credit"><span data-i="credit">原功能贡献者</span>
+  <a href="https://github.com/xianggucha" target="_blank" rel="noopener noreferrer"><span data-i="contributor">香菇茶 (@xianggucha)</span></a> ·
   <a href="https://github.com/clocteck/holocubic-apps/pull/21" target="_blank" rel="noopener noreferrer">PR #21</a></p>
 <ul>
-  <li data-zh="在控制页展开「高级选项」即可分别开启以下六项功能。默认全部关闭，保留原有观赏体验。" data-en="Open Advanced options on the control page to choose among six features. All are off by default so the tank behaves as before.">在控制页展开「高级选项」即可分别开启以下六项功能。默认全部关闭，保留原有观赏体验。</li>
-  <li data-zh="开启成长与饱食后，鱼吃粮会长大，饥饿时会变小。每吃一粒有 30% 概率冒爱心，状态好时每隔 45–90 秒也可能冒心。同一条鱼的爱心至少间隔 15 秒。" data-en="With growth and hunger on, fish grow when fed and shrink when hungry. Each pellet has a 30% chance to trigger a heart. Thriving fish may also show hearts every 45–90 seconds. Hearts are at least 15 seconds apart per fish.">开启成长与饱食后，鱼吃粮会长大，饥饿时会变小。每吃一粒有 30% 概率冒爱心，状态好时每隔 45–90 秒也可能冒心。同一条鱼的爱心至少间隔 15 秒。</li>
-  <li data-zh="开启繁殖后，吃粮有 20% 概率产卵，冷却 2 秒，3 分钟后孵化。鱼和卵合计上限为 20 或初始鱼数，取较大值。满员可选暂停繁殖或随机替换一条鱼。" data-en="With breeding on, each pellet gives a 20% chance of laying an egg, with a two-second cooldown. Eggs hatch in three minutes. The limit counts fish and eggs and is the larger of 20 or the initial fish count. Choose to pause or replace one random fish at capacity.">开启繁殖后，吃粮有 20% 概率产卵，冷却 2 秒，3 分钟后孵化。鱼和卵合计上限为 20 或初始鱼数，取较大值。满员可选暂停繁殖或随机替换一条鱼。</li>
-  <li data-zh="开启死亡后，鱼的自然寿命为 20–60 分钟。若同时开启成长，饱食度归零持续 5 分钟也会死亡。关闭繁殖和死亡后恢复原配置鱼群。" data-en="With death enabled, fish live for 20–60 minutes. With growth also enabled, five minutes at zero satiety can be fatal. Turn off both breeding and death to restore the configured fish.">开启死亡后，鱼的自然寿命为 20–60 分钟。若同时开启成长，饱食度归零持续 5 分钟也会死亡。关闭繁殖和死亡后恢复原配置鱼群。</li>
-  <li data-zh="开启随机睡眠后，鱼会在水中悬停，头顶冒出 zzz。开启冲刺撞壁后，部分鱼会突然加速，撞到缸壁时冒出 bonk。" data-en="Sleeping fish hover underwater with zzz above them. With wall dashes on, some fish sprint toward the glass and show bonk on impact.">开启随机睡眠后，鱼会在水中悬停，头顶冒出 zzz。开启冲刺撞壁后，部分鱼会突然加速，撞到缸壁时冒出 bonk。</li>
-  <li data-zh="开启闲置装死后，10 分钟无人操作会翻肚，投喂或切换模式可唤醒。钓鱼时暂停成长、死亡、睡眠、装死和冲刺。" data-en="Fish can play dead after ten minutes of inactivity. Feed them or change modes to wake them. Fishing pauses growth, death, sleep, playing dead and dashes.">开启闲置装死后，10 分钟无人操作会翻肚，投喂或切换模式可唤醒。钓鱼时暂停成长、死亡、睡眠、装死和冲刺。</li>
+  <li data-i="intro">在控制页展开「高级选项」即可分别开启以下六项功能。默认全部关闭，保留原有观赏体验。</li>
+  <li data-i="growth">开启成长与饱食后，鱼吃粮会长大，饥饿时会变小。每吃一粒有 30% 概率冒爱心，状态好时每隔 45–90 秒也可能冒心。同一条鱼的爱心至少间隔 15 秒。</li>
+  <li data-i="breed">开启繁殖后，吃粮有 20% 概率产卵，冷却 2 秒，3 分钟后孵化。鱼和卵合计上限为 20 或初始鱼数，取较大值。满员可选暂停繁殖或随机替换一条鱼。</li>
+  <li data-i="death">开启死亡后，鱼的自然寿命为 20–60 分钟。若同时开启成长，饱食度归零持续 5 分钟也会死亡。关闭繁殖和死亡后恢复原配置鱼群。</li>
+  <li data-i="sleep">开启随机睡眠后，鱼会在水中悬停，头顶冒出 zzz。开启冲刺撞壁后，部分鱼会突然加速，撞到缸壁时冒出 bonk。</li>
+  <li data-i="idle">开启闲置装死后，10 分钟无人操作会翻肚，投喂或切换模式可唤醒。钓鱼时暂停成长、死亡、睡眠、装死和冲刺。</li>
 </ul>
 <footer>
-  <p data-zh="版本 1.3.34" data-en="Version 1.3.34">版本 1.3.34</p>
-  <p><span data-zh="开源协议 GPL-3.0 · 参考项目" data-en="GPL-3.0 · Inspired by">开源协议 GPL-3.0 · 参考项目</span>
+  <p data-i="version">版本 1.3.35</p>
+  <p><span data-i="license">开源协议 GPL-3.0 · 参考项目</span>
   <a href="https://github.com/POWER-PILL/ASCII-Aquarium">ASCII Aquarium CYD</a> · <a href="https://github.com/xanderchinxyz/OpenGhost">OpenGhost</a> · <a href="https://github.com/cmatsuoka/asciiquarium">Asciiquarium</a> · <a href="https://github.com/orange-sy/holocubic-s3-flash">HoloCubic-S3 Aquarium</a> · <a href="https://github.com/mochimochi-man/Aquarium_Espresso">Aquarium Espresso (MIT)</a></p>
-  <p><span data-zh="霓虹鱼缸来源" data-en="Neon tank source">霓虹鱼缸来源</span> · <a href="https://github.com/youxia173/youxia173-holocubic-apps" target="_blank" rel="noopener noreferrer">youxia173/youxia173-holocubic-apps</a></p>
+  <p><span data-i="source">霓虹鱼缸来源</span> · <a href="https://github.com/youxia173/youxia173-holocubic-apps" target="_blank" rel="noopener noreferrer">youxia173/youxia173-holocubic-apps</a></p>
 </footer>
 <script>
-  const button = document.querySelector("button");
-  button.addEventListener("click", () => {
-    const english = document.documentElement.lang !== "en";
-    document.documentElement.lang = english ? "en" : "zh-CN";
-    document.title = english ? "Cyber Aquarium" : "赛博鱼缸";
-    document.querySelector("h1").textContent = document.title;
-    document.querySelector("img").alt = english ? "Cyber Aquarium icon" : "赛博鱼缸图标";
-    document.querySelectorAll("[data-en]").forEach(node => {
-      node.textContent = english ? node.dataset.en : node.dataset.zh;
-    });
-    button.textContent = english ? "中文" : "EN";
-    button.setAttribute("aria-label", english ? "Switch to Chinese" : "切换至英文");
+// Embedded in single-file app descriptions. Never writes device settings.
+window.CubicInfoLanguage = (function () {
+  function normalize(value) {
+    var v = String(value || "").replace(/_/g, "-").toLowerCase();
+    if (/^de(?:-|$)/.test(v)) return "de";
+    if (/^ja(?:-|$)/.test(v)) return "ja";
+    if (/^zh-(?:tw|hk|mo|hant)(?:-|$)/.test(v)) return "zh-TW";
+    if (/^zh(?:-|$)/.test(v)) return "zh-CN";
+    return "en";
+  }
+  var requested = "", stored = "", listeners = [];
+  try { var q = new URLSearchParams(location.search); requested = q.get("lang") || q.get("language") || ""; } catch (_) {}
+  try { stored = localStorage.getItem("cubic.mainpage.language") || ""; } catch (_) {}
+  var current = normalize(requested || stored || navigator.language);
+  function publish(value) { current = normalize(value); listeners.forEach(function (fn) { fn(current); }); }
+  if (!requested) {
+    fetch("/api/system/fs/file?path=%2Fsd%2Fapps%2Fsettings.json", {cache:"no-store"})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (s) { if (s && (s.language || s.locale || s.lang)) publish(s.language || s.locale || s.lang); })
+      .catch(function () {});
+  }
+  return { normalize:normalize, subscribe:function (fn) { listeners.push(fn); fn(current); } };
+}());
+const copy = {
+  app: ["赛博鱼缸", "賽博魚缸", "Cyber Aquarium", "サイバー水槽", "Cyber-Aquarium"],
+  auto: ["跟随系统", "跟隨系統", "System language", "システム言語", "Systemsprache"],
+  language: ["语言", "語言", "Language", "言語", "Sprache"],
+  styles: ["霓虹、线条、写实与 Q 版像素鱼缸", "霓虹、線條、寫實與 Q 版像素魚缸", "Neon, line-art, realistic and chibi pixel aquariums", "ネオン、線画、リアル、ドット絵の4種類の水槽", "Aquarien in Neon-, Linien-, realistischer und Pixeloptik"],
+  neon: ["霓虹鱼缸可选 20 或 25 FPS，支持动态水面、缸底生物和捕水母伙伴。", "霓虹魚缸可選 20 或 25 FPS，支援動態水面、缸底生物和抓水母夥伴。", "The neon tank offers 20 or 25 FPS, animated water, bottom dwellers and jellyfish-catching companions.", "ネオン水槽は20または25 FPS。揺れる水面や底に暮らす生き物、クラゲを捕る仲間を楽しめます。", "Das Neon-Aquarium bietet 20 oder 25 FPS, eine bewegte Wasseroberfläche, Bodenbewohner und Quallenfänger."],
+  line: ["线条鱼缸水位为 75%，静置超过 20 秒后水面逐渐回正。倾斜或摇晃设备，水面、鱼群和鱼粮随之运动。", "線條魚缸的水位為 75%，靜置超過 20 秒後水面會逐漸恢復水平。傾斜或搖晃裝置，水面、魚群和飼料會隨之移動。", "The line-art tank is 75% full. After 20 seconds at rest the water slowly levels. Tilt or shake it to move the water, fish and food.", "線画の水槽の水位は75%です。20秒以上静置すると水面が徐々に水平に戻ります。本体を傾けたり振ったりすると、水面や魚、餌が動きます。", "Das Linien-Aquarium ist zu 75 % gefüllt. Nach 20 Sekunden Ruhe gleicht sich der Wasserspiegel langsam aus. Neigen und Schütteln bewegen Wasser, Fische und Futter."],
+  food: ["定时、摇晃、拍手或轻敲都能投喂。每次在 0.6 秒内按所选档位落完 3–8 粒，每粒落点在同一段 50 像素宽的水面内随机选取，鱼会逐粒进食。", "定時、搖晃、拍手或輕敲都能餵食。依設定的份量，每次在 0.6 秒內撒下 3–8 粒飼料。每粒隨機落在同一段 50 像素寬的水面上，魚會逐粒進食。", "Feed on a timer, by shaking, clapping or tapping. Each serving drops 3–8 pellets depending on the selected portion within 0.6 seconds at independent random positions within a 50-pixel patch.", "タイマーのほか、本体を振る、手をたたく、軽くタップする操作でも餌をやれます。設定に応じて0.6秒以内に3～8粒が水面の幅50ピクセルの範囲にランダムに落ち、魚が1粒ずつ食べます。", "Füttere per Timer, Schütteln, Klatschen oder Antippen. Je nach Portion fallen innerhalb von 0,6 Sekunden 3–8 Körner zufällig auf einen 50 Pixel breiten Abschnitt der Wasseroberfläche. Die Fische fressen sie einzeln."],
+  stock: ["线条模式的大鱼和小鱼各最多 10 条，可在控制页调整鱼种、数量、水草、气泡、螃蟹、出粮量和饥饿程度。水母的伞盖呈橙黄、触须渐变为蓝白。枝叶草、铜钱草与羽叶草可混种，共 0–6 丛，鱼嘴和草尖都会冒泡。", "線條模式的大魚和小魚各最多 10 條。可在控制頁調整魚種、數量、水草、氣泡、螃蟹、餵食量和飢餓程度。水母的傘蓋呈橙黃，觸鬚漸變為藍白。枝葉草、銅錢草與羽葉草可混種，共 0–6 叢，魚嘴和草尖都會冒泡。", "Stock up to 10 large and 10 small line fish. Adjust the stock, plants, bubbles, crabs and feeding on the control page. Add a jellyfish with an amber bell and ice-blue tentacles, and mix up to six clumps of kelp, pennywort or feather plants. Bubbles rise from fish mouths and plant tips.", "線画では大魚と小魚を各10匹まで飼えます。操作画面で魚の種類や数、水草、泡、カニ、餌の量、空腹度を調整できます。クラゲは橙色の傘と青白い触手を持ちます。枝葉草、チドメグサ、フサモを合わせて0～6株植えられ、魚の口や葉先から泡が出ます。", "Im Linienstil sind je 10 große und kleine Fische möglich. Stelle Arten, Anzahl, Pflanzen, Blasen, Krabben, Futtermenge und Hunger ein. Die Qualle hat einen orangegelben Schirm und bläulich weiße Tentakel. Mische bis zu sechs Büschel aus Blattpflanzen, Wassernabel und Tausendblatt. Aus Fischmäulern und Blattspitzen steigen Blasen auf."],
+  pixel: ["Q 版鱼缸以 25 FPS 为目标，纯黑背景上有八种可选像素生物，可选 2、4 或 6 丛水草。", "Q 版魚缸以 25 FPS 為目標，純黑背景上有八種可選像素生物，可選 2、4 或 6 叢水草。", "The chibi tank targets 25 FPS and offers eight pixel-art species on a black background, with a choice of two, four or six aquatic plant clumps.", "ドット絵の水槽は25 FPSが目標です。黒い背景に8種類の生き物と2、4、6株の水草を選べます。", "Das Pixel-Aquarium ist auf 25 FPS ausgelegt. Wähle aus acht Arten und 2, 4 oder 6 Pflanzenbüscheln vor schwarzem Hintergrund."],
+  real: ["写实模式目标为 30 FPS，可选牛角鱼等 14 种生物、六种缸景、六组鱼群（每群 0–4 条）、气石与水波光影，也可导入背景和透明鱼图。", "寫實模式以 30 FPS 為目標，可選牛角魚等 14 種生物、六種缸景、六組魚群（每群 0–4 條）、氣泡石與水波光影，也可匯入背景和透明魚圖。", "The realistic mode targets 30 FPS with 14 species including the longhorn cowfish, six aquascapes, six fish groups of up to four each, air stones, light ripples and custom images.", "リアルモードは30 FPSが目標です。コンゴウフグなど14種類の生き物、6種類の背景、6つの群れ（各0～4匹）、エアストーンや光の揺らぎを選べます。背景と透過した魚の画像も読み込めます。", "Der realistische Modus ist auf 30 FPS ausgelegt. Wähle aus 14 Arten einschließlich Kuhkofferfisch, sechs Kulissen, sechs Gruppen mit je 0–4 Fischen, Ausströmern und Lichtreflexen. Eigene Hintergründe und transparente Fischbilder lassen sich importieren."],
+  fishing: ["设备沿 Y 方向后倾超过 35°，保持超过 2.5 秒即可切换钓鱼与观赏，也可在控制页切换，短按设备 Home 或手柄 A 抛竿、收竿。钓鱼时暂停投喂。摇晃会带动鱼线与鱼饵，咬饵时鱼线下顿并散出粮屑，钓获飞入计数后 15 秒会有新鱼从缸边游入。长按设备 Home 或按手柄 Select / Home 退出应用。", "裝置沿 Y 軸向後傾斜超過 35°，持續超過 2.5 秒即可切換釣魚與觀賞，也可在控制頁切換。短按裝置 Home 或手把 A 拋竿、收竿。釣魚時暫停餵食。搖晃會帶動魚線與魚餌，咬餌時魚線下頓並散出碎屑。釣獲計入後 15 秒會有新魚從缸邊游入。長按裝置 Home 或按手把 Select / Home 退出應用程式。", "Tilt backward past 35 degrees for more than 2.5 seconds to switch between fishing and viewing, or use the control page. Tap device Home or controller A to cast and reel. Feeding pauses while fishing. The line sways with the water. Watch for a tug and crumbs. Each catch flies to the counter and a new fish swims in 15 seconds later. Hold device Home or press controller Select / Home to exit.", "本体をY軸方向に後ろへ35°を超えて2.5秒以上傾けるか、操作画面で釣りと観賞を切り替えます。本体のHomeかゲームパッドのAを短く押して投げ、もう一度押して引き上げます。釣り中は餌やりが止まります。本体を振ると糸と餌が揺れ、魚が食いつくと糸が引かれて餌が散ります。釣果に加算されてから15秒後に新しい魚が泳いできます。本体のHome長押しかゲームパッドのSelectまたはHomeで終了します。", "Wechsle über die Steuerung oder neige das Gerät länger als 2,5 Sekunden um mehr als 35° nach hinten (Y-Achse). Drücke kurz Home am Gerät oder A am Controller zum Auswerfen und Einholen. Beim Angeln pausiert die Fütterung. Schütteln bewegt Schnur und Köder. Bei einem Biss ruckt die Schnur nach unten und Krümel verteilen sich. 15 Sekunden nach dem gezählten Fang schwimmt ein neuer Fisch hinein. Halte Home am Gerät gedrückt oder drücke Select oder Home am Controller zum Beenden."],
+  advanced: ["高级选项 · 鱼群成长与互动", "進階選項 · 魚群成長與互動", "Advanced options · Fish growth and behavior", "詳細設定 · 魚の成長と行動", "Erweiterte Optionen · Wachstum und Verhalten"],
+  credit: ["原功能贡献者", "原功能貢獻者", "Original features contributed by", "オリジナル機能の提供者", "Ursprüngliche Funktionen von"],
+  intro: ["在控制页展开「高级选项」即可分别开启以下六项功能。默认全部关闭，保留原有观赏体验。", "在控制頁展開「進階選項」，即可分別開啟以下六項功能。預設全部關閉，保留原本的觀賞體驗。", "Open Advanced options on the control page to choose among six features. All are off by default so the tank behaves as before.", "操作画面の「詳細設定」で次の6機能を個別にオンにできます。初期状態ではすべてオフです。", "Unter „Erweiterte Optionen“ kannst du die folgenden sechs Funktionen einzeln aktivieren. Anfangs sind alle ausgeschaltet."],
+  growth: ["开启成长与饱食后，鱼吃粮会长大，饥饿时会变小。每吃一粒有 30% 概率冒爱心，状态好时每隔 45–90 秒也可能冒心。同一条鱼的爱心至少间隔 15 秒。", "開啟成長與飽食後，魚吃飼料會長大，飢餓時會變小。每吃一粒有 30% 機率冒愛心，狀態好時每隔 45–90 秒也可能冒心。同一條魚的愛心至少間隔 15 秒。", "With growth and hunger on, fish grow when fed and shrink when hungry. Each pellet has a 30% chance to trigger a heart. Thriving fish may also show hearts every 45–90 seconds. Hearts are at least 15 seconds apart per fish.", "成長と満腹度がオンのときは、餌を食べると成長し、空腹で小さくなります。1粒ごとに30%の確率でハートが出ます。元気なときは45～90秒ごとにも出ることがあります。同じ魚では15秒以上の間隔が空きます。", "Bei aktivem Wachstum wachsen Fische beim Fressen und schrumpfen bei Hunger. Jedes Korn löst mit 30 % Wahrscheinlichkeit ein Herz aus. Gesunde Fische können auch alle 45–90 Sekunden Herzen zeigen. Pro Fisch liegen mindestens 15 Sekunden dazwischen."],
+  breed: ["开启繁殖后，吃粮有 20% 概率产卵，冷却 2 秒，3 分钟后孵化。鱼和卵合计上限为 20 或初始鱼数，取较大值。满员可选暂停繁殖或随机替换一条鱼。", "開啟繁殖後，吃飼料有 20% 機率產卵，冷卻 2 秒，3 分鐘後孵化。魚和卵合計上限為 20 或初始魚數，取較大值。額滿時可選擇暫停繁殖或隨機替換一條魚。", "With breeding on, each pellet gives a 20% chance of laying an egg, with a two-second cooldown. Eggs hatch in three minutes. The limit counts fish and eggs and is the larger of 20 or the initial fish count. Choose to pause or replace one random fish at capacity.", "繁殖をオンにすると餌1粒ごとに20%の確率で産卵し、次の産卵まで2秒空きます。卵は3分後にふ化します。魚と卵の合計上限は20か初期匹数の多い方です。満員時は繁殖を止めるか、ランダムに1匹を入れ替えます。", "Bei aktiver Fortpflanzung besteht pro Korn eine Chance von 20 % auf ein Ei. Nach 2 Sekunden ist erneutes Laichen möglich. Nach 3 Minuten schlüpft der Nachwuchs. Das Limit für Fische und Eier ist 20 oder der höhere Anfangsbestand. Am Limit pausiert die Fortpflanzung oder ein zufälliger Fisch wird ersetzt."],
+  death: ["开启死亡后，鱼的自然寿命为 20–60 分钟。若同时开启成长，饱食度归零持续 5 分钟也会死亡。关闭繁殖和死亡后恢复原配置鱼群。", "開啟死亡後，魚的自然壽命為 20–60 分鐘。若同時開啟成長，飽食度歸零持續 5 分鐘也會死亡。關閉繁殖和死亡後，魚群會恢復為原本設定的數量。", "With death enabled, fish live for 20–60 minutes. With growth also enabled, five minutes at zero satiety can be fatal. Turn off both breeding and death to restore the configured fish.", "死亡がオンのときの寿命は20～60分です。成長もオンなら満腹度が0のまま5分経つと死にます。繁殖と死亡を両方オフにすると設定した匹数に戻ります。", "Bei aktivem Fischsterben leben Fische 20–60 Minuten. Ist auch Wachstum aktiv, sterben sie nach 5 Minuten ohne Sättigung. Schalte Fortpflanzung und Fischsterben aus, um den eingestellten Bestand wiederherzustellen."],
+  sleep: ["开启随机睡眠后，鱼会在水中悬停，头顶冒出 zzz。开启冲刺撞壁后，部分鱼会突然加速，撞到缸壁时冒出 bonk。", "開啟隨機睡眠後，魚會懸停在水中，頭頂冒出 zzz。開啟衝刺撞壁後，部分魚會突然加速，撞到缸壁時冒出 bonk。", "Sleeping fish hover underwater with zzz above them. With wall dashes on, some fish sprint toward the glass and show bonk on impact.", "ランダムな昼寝中は水中で静止し、頭上に zzz が出ます。壁への突進をオンにすると、一部の魚が突然加速し、壁にぶつかると bonk が出ます。", "Schlafende Fische schweben mit einem zzz über dem Kopf im Wasser. Bei aktivierten Sprints schießen manche Fische plötzlich los. Beim Aufprall erscheint bonk."],
+  idle: ["开启闲置装死后，10 分钟无人操作会翻肚，投喂或切换模式可唤醒。钓鱼时暂停成长、死亡、睡眠、装死和冲刺。", "開啟閒置裝死後，10 分鐘無人操作會翻肚，餵食或切換模式可喚醒。釣魚時暫停成長、死亡、睡眠、裝死和衝刺。", "Fish can play dead after ten minutes of inactivity. Feed them or change modes to wake them. Fishing pauses growth, death, sleep, playing dead and dashes.", "死んだふりをオンにすると、10分間操作がないとお腹を上に向けます。餌やりやモード切り替えで目覚めます。釣り中は成長、死亡、睡眠、死んだふり、突進が止まります。", "Nach 10 Minuten ohne Eingabe können sich Fische totstellen. Füttern oder ein Moduswechsel weckt sie auf. Beim Angeln pausieren Wachstum, Sterben, Schlaf, Totstellen und Sprints."],
+  version: ["版本 1.3.35", "版本 1.3.35", "Version 1.3.35", "バージョン 1.3.35", "Version 1.3.35"],
+  license: ["开源协议 GPL-3.0 · 参考项目", "開源授權 GPL-3.0 · 參考專案", "GPL-3.0 · Inspired by", "ライセンス GPL-3.0 · 参考プロジェクト", "Lizenz GPL-3.0 · Vorbilder"],
+  source: ["霓虹鱼缸来源", "霓虹魚缸來源", "Neon tank source", "ネオン水槽の出典", "Quelle des Neon-Aquariums"],
+  contributor: ["香菇茶 (@xianggucha)", "香菇茶 (@xianggucha)", "@xianggucha", "香菇茶 (@xianggucha)", "@xianggucha"],
+};
+const picker=document.getElementById("language");
+let systemLanguage;
+function render(){
+  const tag=picker.value||systemLanguage;
+  const column=["zh-CN","zh-TW","en","ja","de"].indexOf(tag);
+  document.documentElement.lang=tag;
+  document.title=copy.app[column];
+  picker.setAttribute("aria-label",copy.language[column]);
+  document.querySelectorAll("[data-i]").forEach(node=>node.textContent=copy[node.dataset.i][column]);
+}
+function follow(value){
+  systemLanguage=CubicInfoLanguage.normalize(value);
+  render();
+}
+picker.addEventListener("change",render);
+CubicInfoLanguage.subscribe(follow);
+const query=new URLSearchParams(location.search);
+if(!query.get("lang") && !query.get("language")){
+  window.addEventListener("storage",event=>{
+    if(event.key==="cubic.mainpage.language" && event.newValue)follow(event.newValue);
   });
+  // The store may keep this description open while another client changes the device.
+  async function refresh(){
+    if(!document.hidden && !picker.value){
+      try{
+        const r=await fetch("/api/system/fs/file?path=%2Fsd%2Fapps%2Fsettings.json",{cache:"no-store"});
+        if(r.ok){
+          const s=await r.json(), value=s.language||s.locale||s.lang;
+          if(value && CubicInfoLanguage.normalize(value)!==systemLanguage)follow(value);
+        }
+      }catch{}
+    }
+    setTimeout(refresh,5000);
+  }
+  setTimeout(refresh,5000);
+}
 </script>
