@@ -105,19 +105,6 @@ const EspressoUI = (() => {
     }
   }
   function canvas(w,h){const c=document.createElement("canvas");c.width=w;c.height=h;return c}
-  // Make room by framing the complete photograph. Never threshold plant pixels.
-  function fitBackdrop(source){
-    const w=320,h=240,data=source.getContext("2d").getImageData(0,0,w,h).data;
-    let occupied=0;
-    for(let i=0;i<data.length;i+=4)if(data[i]>=8 || data[i+1]>=4 || data[i+2]>=8)occupied++;
-    const scale=Math.min(1,Math.sqrt(0.33*w*h/Math.max(1,occupied)));
-    if(scale===1)return source;
-    const framed=canvas(w,h),g=framed.getContext("2d");
-    const sw=Math.floor(w*scale),sh=Math.floor(h*scale);
-    g.fillStyle="black";g.fillRect(0,0,w,h);
-    g.drawImage(source,Math.floor((w-sw)/2),h-sh,sw,sh);
-    return framed;
-  }
 
   function bmp(c,background){
     const {width:w,height:h}=c, data=c.getContext("2d").getImageData(0,0,w,h).data;
@@ -140,7 +127,8 @@ const EspressoUI = (() => {
   }
   async function importImage(file,fish,folder,id){
     const img=await decode(file), w=fish?48:320,h=fish?28:240;
-    const sc=fish?Math.min((w-2)/img.width,(h-5)/img.height):Math.min(w/img.width,h/img.height);
+    // Keep the whole fish in its sprite, but crop backgrounds to fill the screen.
+    const sc=fish?Math.min((w-2)/img.width,(h-5)/img.height):Math.max(w/img.width,h/img.height);
     const sw=Math.max(1,Math.round(img.width*sc)),sh=Math.max(1,Math.round(img.height*sc));
     const base=canvas(w,h),ctx=base.getContext("2d");
     ctx.drawImage(img,(w-sw)/2,(h-sh)/2,sw,sh);
@@ -148,7 +136,7 @@ const EspressoUI = (() => {
       const r=await fetch("/api/system/fs/upload?path="+encodeURIComponent(folder+"/"+name+".bmp"),{method:"PUT",headers:{"Content-Type":"application/octet-stream"},body:bmp(c,!fish)});
       if(!r.ok) throw Object.assign(new Error("saveImage"),{uploadFailed:true});
     };
-    if(!fish){await send("userbg"+id,fitBackdrop(base));return}
+    if(!fish){await send("userbg"+id,base);return}
     const rgba=ctx.getImageData(0,0,w,h).data;
     if(!rgba.some((n,i)=>i%4===3 && n>=100)) throw badImage("transparent");
     for(const side of ["l","r"])for(let pose=0;pose<10;pose++){
