@@ -159,7 +159,7 @@ def build():
     tiles=split_sheet(ART/"small.png")+split_sheet(ART/"large.png")
     for i,poses in enumerate(tiles):
         frames=render_species(i,poses)
-        write_fish_pack(DEST/f"q{i+1}.pak",frames,shared_front=True)
+        write_fish_pack(DEST/f"q{i+1}.pak",frames)
         face=frames[0]
         picker.paste(face,(i*64+(64-face.width)//2,(40-face.height)//2))
     picker.save(DEST/"choices.png",optimize=True)
@@ -183,7 +183,7 @@ def build_plant_beds():
         tuft=ImageOps.contain(tufts[species],box,Image.Resampling.LANCZOS)
         bed.alpha_composite(tuft,(left+(box[0]-tuft.width)//2,baseline-tuft.height))
         if count in (2,4,6):
-            bmp565(DEST/f"qbed{count}.bmp",bed)
+            bmp565(DEST/f"qbed{count}.bmp",bed,skip_top=61)
 
 
 if __name__=="__main__":

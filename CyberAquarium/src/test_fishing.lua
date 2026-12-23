@@ -143,8 +143,8 @@ for _,style in ipairs({1,2}) do
   step(pond,3)
   local f=rod.fish
   local x,y=rod:position(f,pond.time)
-  local nose=(f.turn_step and f.turn_step/3 or f.facing)*(f.id=="jelly" and 0 or f.species.half_width-3)
-  assert(math.abs(x+nose-rod.x)<=3.5 and math.abs(y-rod.y)<=1.1)
+  local nose=(f.turn_step and f.turn_step/3 or f.facing)*(f.id=="jelly" and 0 or f.species.mouth or f.species.half_width-3)
+  assert(math.abs(x+nose-rod.x)<=3.5 and math.abs(y+(f.species.mouth_y or 0)-rod.y)<=1.1)
 end
 
 local handlers,casts,toggles,exits={},0,0,0

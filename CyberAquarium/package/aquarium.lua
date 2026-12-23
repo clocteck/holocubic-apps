@@ -107,7 +107,7 @@ local reef_defaults = {style=1, chibi_plants=2, reef_bg=5, reef_density=2, reef_
   seahorse=1,starfish=1,snail=1,coral=1,neon_fps=20,spongebob=0,patrick=0,buddy_catch_pct=70,
   fishing=0,difficulty=3,
   growth=0,breeding=0,mortality=0,sleep=0,play_dead=0,temper=0,
-  reef_slot1=0, reef_slot2=2, reef_slot3=10, reef_slot4=3, reef_slot5=4, fish_image=0, bg_image=0}
+  reef_slot1=2, reef_slot2=17, reef_slot3=16, reef_slot4=23, reef_slot5=21, fish_image=0, bg_image=0}
 Aquarium.reef_presets={{2,1,1,1,1,1},{4,2,2,1,2,1},{4,4,4,3,3,2}}
 function Aquarium.apply_presets(c)
   local preset=Aquarium.reef_presets[c.reef_density]
@@ -135,7 +135,7 @@ local limits = {
   fishing=1,difficulty=3,
   growth=1,breeding=2,mortality=1,sleep=1,play_dead=1,temper=1,
   style=4, reef_bg=8, reef_density=3, reef_air=3, reef_light=2, fish_image=16777215, bg_image=16777215,
-  reef_slot1=16, reef_slot2=16, reef_slot3=16, reef_slot4=16, reef_slot5=16,
+  reef_slot1=25, reef_slot2=25, reef_slot3=25, reef_slot4=25, reef_slot5=25,
   plants=6, plant_style=4, kelp=6, pennywort=6, feather=6, bubbles=12, crabs=2, sound=3, portion=3, hunger=3
 }
 for _,id in ipairs(fish_order) do limits[id]=line_group_limit end
@@ -1321,9 +1321,12 @@ function Aquarium:step(now, dt, elapsed)
 
   self.kick_x = smooth(self.kick_x, 0, 3, dt)
   self.kick_y = smooth(self.kick_y, 0, 3, dt)
-  choose_courses(self, now)
-  if self.config.style==4 then neon_school(self) end
-  if self.config.style==2 then self.reef:school(self,now) end
+  local realistic=self.config.style==2
+  if realistic then self.reef:school(self,now)
+  else
+    choose_courses(self,now)
+    if self.config.style==4 then neon_school(self) end
+  end
   assign_food(self, now)
   local angling=self.config.fishing==1 and self.angling
   if angling then angling:advance(self,now,dt) end
@@ -1335,10 +1338,14 @@ function Aquarium:step(now, dt, elapsed)
       fish.target = nil
     else
     local pellet = fish.target
-    local vx = fish.speed * (fish.direction + self.flow_x * 0.68)
-    local depth = fish.depth + sin(now * 0.85 + fish.phase) * 10
-    local vy = (depth - fish.y) * 1.15 + self.flow_y * 40
-    if self.config.style==4 then vx,vy=neon_velocity(self,fish,now,vx,vy) end
+    local vx,vy
+    if realistic then vx,vy=self.reef:velocity(self,fish,now)
+    else
+      vx=fish.speed*(fish.direction+self.flow_x*.68)
+      local depth=fish.depth+sin(now*.85+fish.phase)*10
+      vy=(depth-fish.y)*1.15+self.flow_y*40
+      if self.config.style==4 then vx,vy=neon_velocity(self,fish,now,vx,vy) end
+    end
     if self.buddies and #self.buddies>0 and not pellet then
       -- Steer upward before the belly enters the partners’ casting space.
       local cruising_bottom=self.bottom-76-kind.half_height
@@ -1367,9 +1374,10 @@ function Aquarium:step(now, dt, elapsed)
         fish.facing=fish.face>=0 and 1 or -1
       end
     else
-      fish.vx = smooth(fish.vx, vx, 5.5, dt)
+      fish.vx = smooth(fish.vx, vx, realistic and not pellet and 3.2 or 5.5, dt)
       fish.vy = smooth(fish.vy, vy, 4, dt)
       if pellet then fish.facing = fish.bite_side
+      elseif realistic and abs(vx)>3 then fish.facing=vx>0 and 1 or -1
       elseif abs(fish.vx) > (fish.id=="seahorse" and 8 or 2) then fish.facing = fish.vx > 0 and 1 or -1 end
     end
     if fish.entering then
@@ -1409,8 +1417,8 @@ function Aquarium:step(now, dt, elapsed)
 
   end
 
-  -- Neon fish can pass in front of one another at the same screen position.
-  if self.config.style~=4 then keep_apart(self, dt) end
+  -- The realistic school already steered around approaching neighbours.
+  if not realistic and self.config.style~=4 then keep_apart(self, dt) end
   -- A sideways pass can put a fish below a different part of the tilted surface.
   for _, fish in ipairs(self.fish) do
     if fish.x ~= fish.bounded_x then

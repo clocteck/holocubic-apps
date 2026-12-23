@@ -6,6 +6,7 @@ const html=fs.readFileSync("CyberAquarium/package/control.html","utf8");
 const nodes={}, timers=new Map();
 let nextTimer=0, hold, lastRequest, posts=0;
 let navigated=null;
+let feedRequests=0,feedOutcome=true;
 function element(tag=""){
   return {tag,options:[],files:[],children:[],attrs:{},style:{setProperty(k,v){this[k]=v}},value:"",classList:{toggle(){}},
     set id(id){nodes[id]=this;this.key=id},get id(){return this.key},get firstElementChild(){return this.children[0]},
@@ -25,6 +26,11 @@ const ctx=vm.createContext({document,Event,location:{assign(url){navigated=url}}
   setTimeout(fn,ms){timers.set(++nextTimer,{fn,ms});return nextTimer},clearTimeout(id){timers.delete(id)},
   fetch:async(path,req)=>{
     if(path==="state")return {ok:true,json:async()=>structuredClone(state)};
+    if(path==="feed"){
+      feedRequests++;
+      assert.equal(JSON.parse(req.body).token,state.token);
+      return {ok:feedOutcome!==null,json:async()=>({fed:feedOutcome})};
+    }
     assert.equal(path,"settings");
     const doc=JSON.parse(req.body);posts++;
     if(hold) await new Promise(resolve=>hold=resolve);
@@ -68,6 +74,22 @@ function flush(){
   assert.ok(html.includes('body.neon .neon-source'));
   assert.ok(html.includes('href="https://github.com/youxia173/youxia173-holocubic-apps"'));
   assert.equal(nodes.espresso.hidden,true);
+  assert.equal(nodes.feedLabel.textContent,"投喂一次");
+  const feeding=nodes.feedNow.click();
+  assert.equal(nodes.feedNow.attrs["aria-busy"],"true");
+  await nodes.feedNow.click();await feeding;
+  assert.equal(feedRequests,1);
+  assert.equal(nodes.feedLabel.textContent,"已投喂");
+  assert.equal(nodes.feedNow.disabled,true);
+  const [timeout,reset]=[...timers].find(([,t])=>t.ms===2500);
+  timers.delete(timeout);reset.fn();
+  assert.equal(nodes.feedNow.disabled,false);
+  for(const result of [false,null]){
+    feedOutcome=result;
+    await nodes.feedNow.click();
+    assert.equal(nodes.feedNow.disabled,false);
+    assert.equal(nodes.notice.textContent,copy[result===null?"feedFailed":"wait"][0]);
+  }
   const small=nodes.smallGrid.children[0],steppers=small.children[3].children;
   assert.equal(steppers[0].disabled,true);
   for(let i=0;i<10;i++)steppers[2].click();
@@ -91,9 +113,13 @@ function flush(){
   const slots=nodes.slots.children.filter(n=>n.tag==="button");
   assert.equal(slots.length,6);
   for(let i=0;i<5;i++)assert.equal(nodes["reef_slot"+(i+1)].type,"hidden");
-  assert.equal(nodes.choices.children.length,17);
-  const [cowfish,custom,empty]=nodes.choices.children.slice(14);
+  const choices=nodes.choices.children;
+  assert.equal(choices.length,26);
+  const cowfish=choices[14], [custom,empty]=choices.slice(-2);
   assert.equal(cowfish.children[1].textContent,"牛角鱼");
+  const additions=choices.slice(15,-2);
+  assert.deepEqual(additions.map(button=>button.children[1].textContent),
+    ["金鱼","锦鲤","斗鱼","神仙鱼","七彩神仙鱼","斑马鱼","玛丽鱼","地图鱼","鹦鹉鱼"]);
   // Language can change independently of the config revision during a pending edit.
   document.hidden=false;
   for(const [tag,name] of [["zh-TW","牛角魚"],["ja","コンゴウフグ"],["de","Kuhkofferfisch"],["en","Longhorn cowfish"],["zh-CN","牛角鱼"]]){
@@ -106,7 +132,10 @@ function flush(){
     assert.equal(posts,1);
   }
   document.hidden=true;
-  assert.equal(cowfish.firstElementChild.style.backgroundPositionX,"100%");
+  for(const [column,button] of choices.slice(1,-2).entries()){
+    assert.equal(button.firstElementChild.style.backgroundSize,"2300% 100%");
+    assert.equal(button.firstElementChild.style.backgroundPositionX,(column*100/22)+"%");
+  }
   assert.equal(custom.disabled,true);
   slots[3].click();nodes.choices.children[12].click();
   assert.equal(nodes.choices.children[12].attrs["aria-pressed"],"true");
@@ -122,6 +151,11 @@ function flush(){
   cowfish.click();await flush();
   assert.equal(lastRequest.config.reef_slot5,16);
   assert.equal(cowfish.attrs["aria-pressed"],"true");
+  for(const [offset,button] of additions.entries()){
+    button.click();await flush();
+    assert.equal(lastRequest.config.reef_slot5,17+offset);
+    assert.equal(button.attrs["aria-pressed"],"true");
+  }
   empty.click();assert.equal(nodes.reefMore.disabled,true);
   assert.equal(nodes.reefQuantity.textContent,"0 / 4");await flush();
   assert.equal(lastRequest.config.reef_slot5,15);
@@ -152,6 +186,8 @@ function flush(){
   assert.equal(nodes.lifeStats.hidden,true);
   assert.ok(extras.every(key=>lastRequest.config[key]===0));
   nodes.fishMode.click();edit("difficulty",1);await flush();
+  assert.equal(nodes.feedNow.disabled,true);
+  await nodes.feedNow.click();assert.equal(feedRequests,3);
   assert.equal(lastRequest.config.fishing,1);assert.equal(lastRequest.config.difficulty,1);
   assert.equal(nodes.difficultyRow.hidden,false);
   nodes.watchMode.click();await flush();assert.equal(nodes.difficultyRow.hidden,true);

@@ -125,7 +125,7 @@ function Web:start(tank, mic, get_reef, frames)
       end
     end
     self.language=system_language(self.language)
-    return {version="1.3.35", language=self.language, fps=frames.fps, frames=frames.count, period=frames.period,
+    return {version="1.3.36", language=self.language, fps=frames.fps, frames=frames.count, period=frames.period,
       swim_backend=tank.config.style==4 and (tank.swim_advance and "C" or "Lua") or nil,
       asset_dir=self.directory.."/espresso", random_bg=tank.reef and tank.reef.random_bg, notice=self.notice, config=self.config, revision=self.revision, token=self.token, mic=mic.state,
       rms=math.floor(mic.rms + 0.5), feeds=tank.feeds, last_feed=tank.last_feed,

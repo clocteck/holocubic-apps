@@ -55,6 +55,17 @@ h2{font-size:1.15rem;letter-spacing:.015em}fieldset:disabled{opacity:.62}
 .segment button[aria-pressed=true]{background:var(--accent);color:#fff;box-shadow:0 2px 5px rgba(35,75,92,.18)}
 #play{margin-bottom:16px}
 .play-options{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px}
+#feedNow{position:relative;overflow:hidden;display:inline-flex;justify-content:center;align-items:center;gap:8px;min-height:46px;min-width:9em;padding:9px 18px;border:1px solid var(--accent);border-radius:12px;background:var(--accent);color:white;font-weight:600;box-shadow:0 3px 8px rgba(26,79,65,.15);transition:filter .15s,transform .15s}
+#feedNow svg{width:23px;height:23px;flex:none}
+#feedNow:enabled:hover{filter:brightness(1.1)}
+#feedNow:enabled:active{transform:translateY(1px);filter:brightness(.92)}
+#feedNow:disabled{box-shadow:none;background:var(--wash);border-color:var(--line);color:var(--quiet)}
+#feedNow[aria-busy=true]{cursor:progress}
+#feedNow .done,#feedNow[data-fed=true] .food{display:none}
+#feedNow[data-fed=true] .done{display:block}
+#feedNow[data-fed=true]::after{content:"";position:absolute;bottom:0;left:0;right:0;height:3px;background:var(--accent);transform-origin:left;animation:cooldown var(--cooldown) linear forwards}
+@keyframes cooldown{to{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){#feedNow{transition:none}#feedNow[data-fed=true]::after{animation:none}}
 .play-options label{display:flex;align-items:center;gap:8px}#rodHelp{margin:10px 0 0}
 .layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(275px,.9fr);align-items:start;gap:16px}
 .column{display:grid;min-width:0;gap:16px}.section-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:14px}
@@ -129,6 +140,7 @@ header>div,.slot,.choice,.row>*,.group-tools>*,.line-fish strong{min-width:0;ove
 .upload:focus-within .pick{outline:2px solid var(--accent)}
 .upload{overflow-wrap:anywhere}
 @media(max-width:580px){
+  #feedNow{order:1;width:100%}
   .style-controls{display:grid}
   #appearance .segment{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .line-grid,#gardenGrid,.neon #gardenGrid,#reefLifeGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -141,7 +153,13 @@ header>div,.slot,.choice,.row>*,.group-tools>*,.line-fish strong{min-width:0;ove
 <form id="controls">
 <fieldset disabled id="appearance"><legend data-i="style">显示风格</legend><div class="style-controls"><h2 aria-hidden="true" data-i="style">显示风格</h2><input id="style" type="hidden"><div class="segment" role="group" aria-label="显示风格" data-aria="style"><button type="button" id="lineStyle" aria-pressed="false" data-i="line">线条鱼缸</button><button type="button" id="reefStyle" aria-pressed="false" data-i="reef">写实水族箱</button><button type="button" id="chibiStyle" aria-pressed="false" data-i="chibi">Q 版鱼缸</button><button type="button" id="neonStyle" aria-pressed="false" data-i="neon">霓虹鱼缸</button></div></div><p class="muted" id="neonAuthor" hidden data-i="author">霓虹鱼缸风格作者：游侠173</p></fieldset>
 <fieldset disabled id="play"><legend data-i="mode">互动模式</legend><div class="play-options"><h2 aria-hidden="true" data-i="mode">互动模式</h2>
-<button type="button" id="feedNow" data-i="feed">投喂一次</button><input type="hidden" id="fishing"><div class="segment" role="group" aria-label="互动模式" data-aria="mode"><button type="button" id="watchMode" aria-pressed="true" data-i="watch">观赏</button><button type="button" id="fishMode" aria-pressed="false" data-i="fishing">钓鱼</button></div>
+<button type="button" id="feedNow">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <g class="food"><path d="M7 14c4-7 11-6 15-1-3 6-10 8-15 1Zm0 0-5-4v9l5-5Z"/><g fill="currentColor" stroke="none"><circle cx="16.5" cy="13" r="1.2"/><circle cx="20" cy="6" r="1.45"/><circle cx="15" cy="3" r="1.15"/><circle cx="11" cy="6" r="1"/></g></g>
+    <path class="done" d="m4 12 5 5L20 6" stroke-width="2.5"/>
+  </svg>
+  <span id="feedLabel">投喂一次</span>
+</button><input type="hidden" id="fishing"><div class="segment" role="group" aria-label="互动模式" data-aria="mode"><button type="button" id="watchMode" aria-pressed="true" data-i="watch">观赏</button><button type="button" id="fishMode" aria-pressed="false" data-i="fishing">钓鱼</button></div>
 <label id="difficultyRow" hidden><span data-i="difficulty">难度</span><select id="difficulty"><option value="3" data-i="easy">简单 · 1.5 秒</option><option value="2" data-i="medium">中等 · 1 秒</option><option value="1" data-i="hard">困难 · 0.56 秒</option></select></label></div>
 <p class="muted" id="rodHelp" data-i="tilt">设备向后倾斜超过 35°，持续超过 2.5 秒可切换模式。</p></fieldset>
 <div class="layout"><div class="column">
@@ -227,12 +245,26 @@ function chooseField(key,value){
   input.value=String(value);
   input.dispatchEvent(new Event("change",{bubbles:true}));
 }
-byId("feedNow").addEventListener("click",async()=>{
+const feedButton=byId("feedNow"),cooldownMs=2500;
+feedButton.style.setProperty("--cooldown",cooldownMs+"ms");
+let feeding=false,fed=false;
+function updateFeedButton(){
+  feedButton.disabled=feeding || fed || byId("fishing").value==="1";
+  feedButton.setAttribute("aria-busy",String(feeding));
+  feedButton.setAttribute("data-fed",String(fed));
+  byId("feedLabel").textContent=tr(fed?"fedShort":"feed");
+}
+feedButton.addEventListener("click",async()=>{
+  if(feedButton.disabled)return;
+  feeding=true;updateFeedButton();
   try {
     const r=await fetch("feed",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token})});
     if (!r.ok) throw Error();
-    notice((await r.json()).fed?"fed":"wait");
+    fed=!!(await r.json()).fed;
+    notice(fed?"fed":"wait");
+    if(fed)setTimeout(()=>{fed=false;updateFeedButton()},cooldownMs);
   } catch {notice("feedFailed");}
+  finally {feeding=false;updateFeedButton()}
 });
 byId("neonStyle").addEventListener("click",()=>chooseField("style",4));
 byId("lineStyle").addEventListener("click",()=>chooseField("style",1));
@@ -320,7 +352,7 @@ function updateLimits() {
   lineCards.get("coral").card.hidden=!neon;
   document.body.classList.toggle("neon",neon);
   byId("neonStyle").setAttribute("aria-pressed",String(neon));
-  byId("feedNow").disabled=byId("fishing").value==="1";
+  updateFeedButton();
   byId("lineStyle").setAttribute("aria-pressed",String(byId("style").value==="1"));
   byId("reefStyle").setAttribute("aria-pressed",String(byId("style").value==="2"));
   byId("chibiStyle").setAttribute("aria-pressed",String(byId("style").value==="3"));
@@ -380,7 +412,7 @@ function live(s){
   byId("lifeStats").textContent=stats.join(" · ");
   const audio=c.fishing===1?tr("caught",s.caught||0):tr(micLabels[s.mic]||"standby");
   byId("live").textContent=tr("food",s.food,s.eaten)+" · "+audio+
-    (c.style!==1 && s.fps ? " · "+s.fps+" FPS" : "");
+    (c.style!==1 && s.fps ? " · "+Number(s.fps).toFixed(1)+" FPS" : "");
   byId("live").title=(feedLabels[s.last_feed]?tr("last",tr(feedLabels[s.last_feed]))+" · ":"")+"RMS "+s.rms;
 }
 async function getState(){

@@ -26,10 +26,16 @@ Copyright (c) 2026 mochimochi-man. Adapted as keyed RGB565 swim frames.
 https://github.com/mochimochi-man/Aquarium_Espresso/tree/c2b3db372b70cb93794ef79084bbada369265553
 See espresso/LICENSE.txt for the MIT license and src/build_espresso.py to rebuild.
 In 0.3.2 the tropical fish atlas was retouched with OpenAI ImageGen using the
-Espresso species sheet as reference. The eight swim and two turn poses are
-resampled from src/espresso-fish-atlas.png for transparent-keyed RGB565 drawing.
+Espresso species sheet as reference. Its source is src/espresso-fish-atlas.png.
 The longhorn cowfish added in 1.3.31 was generated separately with OpenAI
 ImageGen using the atlas as a style reference. Its source is src/espresso-cowfish.png.
+The ornamental species sheet (src/espresso-ornamentals.png) was created with
+OpenAI ImageGen using a supplied fish identification chart as a colour and
+species reference. The frontal views in src/espresso-fronts.png were generated
+from that sheet. src/espresso_swim.py projects the textured bodies along a
+moving spine. Each pack contains 13 swim poses, two angled poses and one front
+view. Reflections are generated at load time. Rebuild with
+python src/build_espresso.py --fish-only.
 
 Chibi mode uses original pixel-art character turnarounds and transparent plants in
 src/chibi-art. Its species-specific swimming cycles and directional sprites

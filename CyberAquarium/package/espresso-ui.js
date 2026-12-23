@@ -1,7 +1,7 @@
 // Aquarium Espresso place order and species names follow the upstream SET command.
 const EspressoUI = (() => {
   // Sprite columns follow the picker order. Saved IDs 14 and 15 stay reserved.
-  const fishIds=[1,2,3,4,5,6,7,8,9,10,11,12,13,16];
+  const fishIds=[1,2,3,4,5,6,7,8,9,10,11,12,13,16,17,18,19,20,21,22,23,24,25];
   const slotCount=6;
   const el=id=>document.getElementById(id);
   const fieldNames=["reef_bg","reef_density","reef_light","reef_air"];

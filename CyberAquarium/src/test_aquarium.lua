@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: GPL-3.0-only
--- Run from the repository root: lua CyberAquarium/src/test_aquarium.lua
+-- Run from the repository root with Lua 5.3 + lua-zlib or supply zlib.inflate via lupa.
 local aquarium = dofile("CyberAquarium/package/aquarium.lua")
 math.randomseed(42)
 
@@ -607,7 +607,7 @@ fish_tank:configure(stocked)
 assert(fish_tank.fish[1]==specimen and fish_tank:surface(160)<30)
 for i=1,150 do fish_tank:step(i/20,1/20) end
 assert(#fish_tank.bubbles>0)
--- Each reversal takes exactly six rendered frames even with timer jitter.
+-- Each neon reversal takes six rendered frames even with timer jitter.
 local turning=fish_tank.fish[1]
 for _,side in ipairs({-1,1}) do
   turning.turn_step,turning.facing=-3*side,side
@@ -653,22 +653,22 @@ for mode,n in ipairs({1,2,4}) do
   for _,b in ipairs(t.bubbles) do assert(b.source==1) end
 end
 local assets,freed={},{}
-local pose_reads,open_packs=0,0
-file.open=function(path,mode)
-  assert(mode=="r" and path:match("%.pak$"))
+if not zlib then
+  local lib=require("zlib")
+  zlib={inflate=function(data) return lib.inflate()(data) end}
+end
+local pack_reads=0
+file.getcontents=function(path)
+  assert(path:match("%.pak$"))
   local f=io.open(path,"rb")
   if not f then return nil end
-  open_packs=open_packs+1
-  assert(open_packs==1,"keep at most one pack descriptor open")
-  return {seek=function(_,...)return f:seek(...) end,
-    read=function(_,n)
-      if n>8 then pose_reads=pose_reads+1 end
-      return f:read(n)
-    end,
-    close=function()f:close();open_packs=open_packs-1 end}
+  local data=f:read("*a")
+  f:close()
+  pack_reads=pack_reads+1
+  return data
 end
 local bmp_reads=0
-local function reads() return bmp_reads+pose_reads end
+local function reads() return bmp_reads+pack_reads end
 local tiles,next_tile={},0
 LV_IMG_CF_TRUE_COLOR_CHROMA_KEYED,LV_IMG_CF_TRUE_COLOR_ALPHA,LV_OBJ_FLAG_HIDDEN=7,5,1
 lv_scr_act=function()return 1 end
@@ -683,7 +683,7 @@ lv_canvas_frame_end=function(id)assert(tiles[id].writing);tiles[id].writing=fals
 lv_canvas_blit_rgb565=function(id,x,y,w,h,data,opts)
   local tile=tiles[id]
   assert(tile.writing and x==0 and y==0 and w==tile.w and h==tile.h and #data==w*h*2 and opts.full_rewrite)
-  tile.data=data
+  tile.data=opts.byte_order=="be" and data:gsub("(.)(.)","%2%1") or data
 end
 lv_snapshot_take=function(id,fmt)
   local tile=assert(tiles[id])
@@ -712,12 +712,12 @@ lv_img_load_bmp565=function(path)
 end
 lv_img_free_handle=function(h) assert(not freed[h]);freed[h]=true end
 assert(real:prepare_frame(fish_tank,true) and real.pending)
-assert(reads()<=#fish_tank.fish+1)
+assert(reads()==6,"five unique species and one backdrop")
 lv_canvas_fill_bg=function(_,color,opacity) assert(color==0 and opacity==255) end
 local file_draws=0
 lv_canvas_draw_img=function(_,x,y,source)
   drawn_source(source)
-  if source.handle and assets[source.handle]:match("/bg%d%.bmp$") then assert(x==0 and y==85) end
+  if source.handle and assets[source.handle]:match("/bg2%.bmp$") then assert(x==0 and y==114) end
   file_draws=file_draws+1
 end
 lv_canvas_draw_line=function()end
@@ -730,7 +730,8 @@ for i=1,300 do
   real:draw(1,fish_tank)
   if not real.pending then break end
 end
-assert(not real.pending)
+assert(not real.pending and not next(real.packs))
+assert(reads()==6,"warm-up should not reopen species packs")
 local size=reads()
 assert(real:prepare(stocked) and reads()==size)
 local missing=config({style=2,reef_bg=8,bg_image=120})
@@ -748,14 +749,36 @@ do
   local c=config({style=2,reef_slot1=16,reef_slot2=15,reef_slot3=15,reef_slot4=15,reef_slot5=15,
                   reef_density=0,reef_count1=0,reef_count2=1})
   assert(aquarium.valid(c) and aquarium.saved_config(c).reef_slot1==16)
-  assert(not aquarium.valid(config({reef_slot1=17})))
+  assert(not aquarium.valid(config({reef_slot1=26})))
   fish_tank:configure(c)
   local f=fish_tank.fish[1]
-  assert(#fish_tank.fish==1 and f.image=="f16" and f.poses==10)
+  assert(#fish_tank.fish==1 and f.image=="f16" and f.poses==16)
+  -- The slow cowfish banks into the turn and passes through head-on.
+  f.turn_step,f.facing=3,-1
+  for frame=1,12 do
+    real:animate(fish_tank,1/30)
+    assert(f.turn_step==3-math.floor(frame/2))
+  end
   assert(real:prepare_frame(fish_tank,true))
   while real.pending do assert(real:prepare_frame(fish_tank)) end
   for _,side in ipairs({"l","r"}) do
-    for pose=0,9 do assert(#drawn_source(real.cache["f16"..side..pose])==60*30*2) end
+    for pose=0,14 do assert(#drawn_source(real.cache["f16"..side..pose])==60*30*2) end
+  end
+  assert(#drawn_source(real.cache.f16r15)==60*30*2 and not real.cache.f16l15)
+  for id=17,25 do
+    local new=config({style=2,reef_slot1=id,reef_slot2=15,reef_slot3=15,reef_slot4=15,reef_slot5=15,
+                      reef_density=0,reef_count1=0,reef_count2=1})
+    fish_tank:configure(assert(aquarium.saved_config(new)))
+    local fish=fish_tank.fish[1]
+    assert(fish.image=="f"..id and fish.poses==16)
+    assert(real:prepare_frame(fish_tank,true))
+    while real.pending do assert(real:prepare_frame(fish_tank)) end
+    for step=-3,3 do
+      fish.turn_step=step
+      local pixels=drawn_source(real:sprite_source(fish))
+      assert(#pixels==fish.species.half_width*fish.species.half_height*8)
+      if step==0 then assert(fish.display_key==fish.image.."r15") end
+    end
   end
 end
 fish_tank:configure(converted)
@@ -794,10 +817,13 @@ assert(real:prepare(pixel))
 real:trim(pixel)
 assert(reads()==before_switch+9 and not real.discard,"rapid return should reuse live poses")
 while real.pending do
-  local previous=reads()
+  local previous=#assets
   assert(real:prepare_frame(pt))
-  assert(reads()==previous+1)
+  assert(#assets==previous+1,"warm one snapshot per frame")
 end
+-- Leaving the style dropped the compressed bytes, but the first snapshots
+-- survived. Read each of the eight packs once for the remaining frames.
+assert(reads()==before_switch+9+8 and not next(real.packs))
 local headings={}
 for step=3,-3,-1 do
   for _,f in ipairs(pt.fish) do f.turn_step=step end
@@ -805,16 +831,24 @@ for step=3,-3,-1 do
   assert(#calls==9)
   if step==0 then
     for i,f in ipairs(pt.fish) do
-      local bytes=f.species.half_width*f.species.half_height*8
       local pack=assert(io.open("CyberAquarium/package/chibi/q"..i..".pak","rb"))
-      assert(pack:seek("set",8+15*bytes))
-      assert(calls[i+1]==pack:read(bytes),"wrong front pose for "..f.image)
+      local data=pack:read("*a")
+      local first=string.unpack("<I4",data,9+15*4)
+      assert(calls[i+1]==zlib.inflate(data:sub(first+1)),"wrong front pose for "..f.image)
       pack:close()
     end
   end
   headings[step]=calls[2]
 end
 assert(headings[-2]~=headings[2] and headings[-1]~=headings[1])
+for step=1,3 do
+  local stride=pt.fish[1].species.half_width*4
+  for i=1,#headings[step],stride do
+    local right=headings[step]:sub(i,i+stride-1)
+    local left=headings[-step]:sub(i,i+stride-1)
+    assert(left==right:reverse():gsub("(.)(.)","%2%1"),"wrong pixel order in mirrored frame")
+  end
+end
 local hooked=table.remove(pt.fish,1)
 local caught_frame=real:sprite_source(hooked)
 pt.angling={phase="lift",fish=hooked,air_x=120,air_y=30,scale=.6}
@@ -845,7 +879,7 @@ for _,id in ipairs({10,11}) do
   assert(saw_import)
 end
 real:trim()
-assert(open_packs==0 and not next(tiles))
+assert(not next(real.packs) and not next(tiles))
 for h=1,#assets do assert(freed[h]) end
 print("PASS chibi stock migration, keyed assets, swim/turn headings and feeding")
 print("PASS Espresso stock, habitat, cache, settings migration and line-mode return")
