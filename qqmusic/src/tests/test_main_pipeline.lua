@@ -3,7 +3,7 @@ local clock,timers,pending=0,{},{}
 local audio={baseline=function()end,effects=function()return true end,volume=function()end}
 local player={status='idle',position=0,stats={buffer_bytes=300000,psram_free=3000000},plays=0}
 function player.stop()player.status='idle';return true end
-function player.play(item)player.status='playing';player.plays=player.plays+1 end
+function player.play(item)player.starting=nil;player.status='playing';player.plays=player.plays+1 end
 function player.pause()end
 function player.poll()end
 function player.close()end
@@ -48,7 +48,7 @@ end
 require=function()return audio end
 sys={version=function()return '1.212'end,usage=function()return {heap_free=100000}end}
 key={on=function()end,off=function()end};controller=nil;file={};http={}
-app={set_home_exit=function()return true end,exiting=function()return false end}
+app={current=function()return {entry='/sd/apps/music_copy/main.lua'}end,set_home_exit=function()return true end,exiting=function()return false end}
 time={get=function()return 1789500000 end,getlocal=function()return {year=2026,hour=12,min=0}end}
 tmr={now=function()return clock end,ALARM_SINGLE=0,ALARM_AUTO=1,create=function()return {
  alarm=function(self,ms,mode,fn)timers[ms]=fn end,unregister=function()end}end}
@@ -69,5 +69,23 @@ local old=pending[#pending]
 assert(a.control({action='select',index=3,revision=a.list_revision}))
 old({url='https://example/stale.mp3'});assert(player.plays==1)
 pending[#pending]({url='https://example/current.mp3'});assert(player.plays==2)
+-- Keep playing into pages that arrived after selecting the last song.
+a.catalog.reset(true)
+function p.favorites(offset,done)
+  local page={}
+  for i=1,20 do
+    local id=tostring(100+offset+i)
+    page[i]={id=id,mid=id,media_mid=id,name=id,dt=180000,ar={},al={}}
+  end
+  done({songs=page,total=40})
+end
+assert(a.control({action='library',tab=3}))
+assert(a.control({action='select',index=20,revision=a.list_revision}))
+assert(#a.model.queue==20)
+pending[#pending]({url='https://example.invalid/mock'})
+for i=1,50 do clock=clock+100;timers[100]()end
+assert(#a.model.queue==40)
+player.status='ended';timers[100]()
+assert(a.song.id=='121'and a.model.index==21)
 a.stop();assert(not a.alive)
 dofile=original

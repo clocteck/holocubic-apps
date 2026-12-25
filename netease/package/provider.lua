@@ -30,6 +30,7 @@ function M.protect_ids(raw)
 end
 function M.new(native,net,json,storage,now,owner)
   local P={cookie={},generation=0,busy=false,alive=true,diagnostics={}}
+  local root=owner or P
   local saved=not owner and storage.load('session')
   if saved and type(saved.cookie)=='table' then
     for k,v in pairs(saved.cookie)do
@@ -46,7 +47,12 @@ function M.new(native,net,json,storage,now,owner)
       -- Headers may combine Set-Cookie fields; do not split Expires dates.
       for name,value in tostring(line):gmatch('([%w_%-]+)=([^;,\r\n]*)')do
         if name=='MUSIC_U' or name=='__csrf' or name=='NMTID' or name=='MUSIC_A' then
-          P.cookie[name]=value~='' and value or nil
+          local v=value~='' and value or nil
+          if P.cookie[name]~=v then
+            P.cookie[name]=v
+            if name=='MUSIC_U'and not v then root.verify=true end
+            root.save_at=root.save_at or now()+1500
+          end
         end
       end
     end
@@ -86,12 +92,13 @@ function M.new(native,net,json,storage,now,owner)
     P.diagnostics.crypto=weapi and 'weapi'or 'eapi'
     if not body then P.busy=false;done(nil,err);return end
     local c=net.create(url,{
-      method='POST',body=body,async=true,timeout=12000,bufsz=4096,max_redirects=0,
+      method='POST',body=body,async=true,timeout=P.playback and 4000 or 12000,bufsz=4096,max_redirects=0,
       headers={['Content-Type']='application/x-www-form-urlencoded',
         ['Accept-Encoding']='identity',Cookie=cookie_header(),
         ['User-Agent']='NeteaseMusicDesktop/3.1.17.204416',Referer='https://music.163.com/'}})
     P.connection=c
     local chunks,bytes,status={},0,0
+    local response_headers,sent_key=nil,P.cookie.MUSIC_U
     local function finish(doc,error)
       if not P.alive or generation~=P.generation then return end
       P.generation=P.generation+1;P.busy=false;P.timeout=nil
@@ -114,11 +121,9 @@ function M.new(native,net,json,storage,now,owner)
     end)
     c:on('headers',function(code,h)
       if generation~=P.generation then c:close();return end
-      status=code;cookies(h)
+      status=code;response_headers=h
       P.diagnostics.http=code;P.diagnostics.phase='headers'
       P.diagnostics.headers_ms=now()-(c.started_at or P.diagnostics.started)
-      P.diagnostics.has_music_u=P.cookie.MUSIC_U~=nil
-      P.diagnostics.has_csrf=P.cookie.__csrf~=nil
       if code~=200 then P.diagnostics.retryable=code==408 or code==429 or code>=500;c:close();finish(nil,'网易云 HTTP '..tostring(code))end
     end)
     c:on('data',function(code,chunk)
@@ -132,8 +137,9 @@ function M.new(native,net,json,storage,now,owner)
       chunks[#chunks+1]=chunk
     end)
     c:on('error',function()P.diagnostics.retryable=true;finish(nil,'网易云连接失败，请重试')end)
-    c:on('complete',function()
+    c:on('complete',function(code)
       if generation~=P.generation then return end
+      if code and code<0 then P.diagnostics.retryable=true;finish(nil,'网易云连接中断');return end
       if status~=200 then finish(nil,'网易云未返回有效响应');return end
       local raw=table.concat(chunks);chunks={}
       local ok,doc=pcall(json.decode,M.protect_ids(raw))
@@ -141,25 +147,36 @@ function M.new(native,net,json,storage,now,owner)
       local shape={};for k,v in pairs(doc)do shape[tostring(k)]=type(v)end
       P.diagnostics.shape=shape;P.diagnostics.code=doc.code
       if doc.code==301 or doc.code==302 then
-        finish(nil,'登录已失效，请重新扫码');return
+        if path~='/api/nuser/account/get'and not path:find('/api/login/',1,true)then root.verify=true end
+        finish(nil,'登录状态待确认');return
       end
       if doc.code and doc.code~=200 and not (doc.code>=800 and doc.code<=803)then
         finish(nil,'网易云接口错误 '..tostring(doc.code));return
       end
+      -- Commit only successful responses for the current session. A late
+      -- metadata response must not roll a newer credential back.
+      if (doc.code==200 or doc.code==803)and root.cookie==P.cookie and P.cookie.MUSIC_U==sent_key then
+        cookies(response_headers)
+      end
+      P.diagnostics.has_music_u=P.cookie.MUSIC_U~=nil
+      P.diagnostics.has_csrf=P.cookie.__csrf~=nil
       finish(doc)
     end)
     c:request()
   end
   function P.save_session()
     if not P.cookie.MUSIC_U then return nil,'未收到登录凭据' end
-    return storage.save('session',{version=1,cookie=P.cookie})
+    if not P.save_at and saved then return true end
+    local ok,err=storage.save('session',{version=1,cookie=P.cookie})
+    if ok then P.save_at=nil;saved=true else P.save_at=now()+30000 end
+    return ok,err
   end
   function P.poll()
     local c=P.connection
     local started=c and c.started_at
-    local expired=started and (now()-started>20000 or
-      (not P.diagnostics.first_byte_ms and now()-started>10000))or
-      (not started and now()-(P.diagnostics.started or now())>10000)
+    local expired=started and (now()-started>=(P.playback and 6000 or 20000) or
+      (not P.diagnostics.first_byte_ms and now()-started>=(P.playback and 4000 or 10000)))or
+      (not started and now()-(P.diagnostics.started or now())>=(P.playback and 4000 or 10000))
     if P.busy and expired then
       if P.timeout then P.timeout()
       else P.cancel();if P.on_error then P.on_error('网易云请求超时，Home 重试')end end
@@ -170,9 +187,13 @@ function M.new(native,net,json,storage,now,owner)
     P.cancel()
     local ok,err=storage.clear_session()
     if not ok then return nil,err end
-    P.cookie={};return true
+    P.cookie={};saved=nil;P.verify=nil;P.save_at=nil;return true
   end
-  function P.qr_key(done)P.request('/api/login/qrcode/unikey',{type=3},done)end
+  function P.qr_key(done)
+    -- A new scan must supply its own login cookie, even after a previous account.
+    P.cookie={};P.save_at=nil
+    P.request('/api/login/qrcode/unikey',{type=3},done)
+  end
   function P.qr_check(key,done)P.request('/api/login/qrcode/client/login',{type=3,key=key},done)end
   function P.playlists(uid,offset,done)
     P.request('/api/user/playlist',{uid=uid,limit=20,offset=offset or 0,includeVideo=false},done)
@@ -194,8 +215,8 @@ function M.new(native,net,json,storage,now,owner)
   function P.url(id,done)
     P.request('/api/song/enhance/player/url/v1',
       {ids='['..tostring(id)..']',level='standard',encodeType='mp3'},function(doc,err)
-      local item=doc and doc.data and doc.data[1]
-      if not item then done(nil,err or '没有播放地址');return end
+      local item=doc and type(doc.data)=='table'and doc.data[1]
+      if type(item)~='table'then done(nil,err or '没有播放地址');return end
       if type(item.url)~='string' or item.url=='' then done(nil,'歌曲不可播：版权或账号权限限制');return end
       if item.type~='mp3' then done(nil,'平台未返回 MP3，已拒绝播放');return end
       if item.freeTrialInfo and type(item.freeTrialInfo)=='table' then
@@ -205,7 +226,10 @@ function M.new(native,net,json,storage,now,owner)
     end)
   end
   function P.lyric(id,done)P.request('/api/song/lyric',{id=id,lv=-1,kv=-1,tv=-1},done,65536)end
-  function P.close()P.alive=false;P.cancel();P.cookie={}end
+  function P.close()
+    if not owner and P.save_at and P.cookie.MUSIC_U then P.save_session()end
+    P.alive=false;P.cancel();P.cookie={}
+  end
   return P
 end
 return M

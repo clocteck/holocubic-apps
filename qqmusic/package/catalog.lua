@@ -7,6 +7,15 @@ function M.new(provider,now,storage,epoch)
     C.inflight=nil;C.next_at=now()+2000
     for _,id in ipairs(C.order)do C.entries[id]={pages={},loaded=0,total=nil,next_offset=0,failures=0,checked={},stale={}}end
   end
+  -- Append only contiguous new pages. A playing queue keeps its existing order.
+  local function extend(e)
+    while e.queue and e.pages[e.queue_offset]do
+      local page=e.pages[e.queue_offset]
+      if #page.songs==0 then break end
+      for _,song in ipairs(page.songs)do e.queue[#e.queue+1]=song end
+      e.queue_offset=e.queue_offset+20
+    end
+  end
   function C.put(id,offset,doc,from_disk)
     local e=C.entries[id];if not e or type(doc.songs)~='table'then return end
     if e.pages[offset]==doc then return end
@@ -23,6 +32,7 @@ function M.new(provider,now,storage,epoch)
       e.next_offset=e.next_offset+20
     end
     e.done=e.done or (e.total~=nil and e.next_offset>=e.total)or e.next_offset>=M.MAX_SONGS
+    extend(e)
     e.limited=e.total~=nil and e.total>M.MAX_SONGS
   end
   function C.get(id,offset)
@@ -43,10 +53,13 @@ function M.new(provider,now,storage,epoch)
     return e.pages[offset]
   end
   function C.all(id)
-    local e=C.entries[id];local songs={};if not e then return songs end
-    for offset=0,M.MAX_SONGS-20,20 do local page=e.pages[offset];if not page then break end
-      for _,s in ipairs(page.songs)do songs[#songs+1]=s end
-    end;return songs
+    local e=C.entries[id];if not e then return {}end
+    for _,entry in pairs(C.entries)do entry.queue=nil end
+    e.queue={};e.queue_offset=0;extend(e)
+    for i,key in ipairs(C.order)do
+      if key==id then table.remove(C.order,i);table.insert(C.order,1,id);break end
+    end
+    return e.queue
   end
   function C.poll()
     if C.inflight then if not provider.busy then C.inflight=nil end;return end

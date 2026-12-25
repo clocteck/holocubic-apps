@@ -25,6 +25,7 @@ function M.new(A,S,player,provider,apiNet,streamNet,json,dir)
     end
     return {alive=A.alive,page=S.page,tab=S.tab,status=player.status,error=A.error,message=A.message,
       logged_in=A.uid~=nil,login_status=A.login and A.login.status or 'idle',login_mode=A.login and A.login.mode or 'qq',
+      renewal_state=A.renewal.state,renewal_attempts=A.renewal.attempts,
       login_diagnostics=A.login and A.login.diagnostics or {},
       login_revision=A.login and A.login.generation or 0,ui_ready=A.ui and A.ui.ready or false,ui_version=5,
       account=A.account or {name='游客'},catalog=A.catalog and A.catalog.state()or {},
@@ -34,7 +35,7 @@ function M.new(A,S,player,provider,apiNet,streamNet,json,dir)
       device_time=A.clock_text or '--:--',clock_dst=A.clock_dst,
       ui_fonts=A.ui and #A.ui.fonts or 0,
       stats=player.stats or {},api=api_state,stream=stream_state,
-      playback_timing=player.metrics or {},url_resolution=A.resolver and A.resolver.state()or {},
+      startup=View.startup(player),playback_timing=player.metrics or {},url_resolution=A.resolver and A.resolver.state()or {},
       playback_phase=A.resolver and A.resolver.foreground and 'resolving'or (player.metrics and player.metrics.phase or 'idle'),
       url_request=A.url_provider and A.url_provider.diagnostics or {},
       metadata_request=A.meta_provider and A.meta_provider.diagnostics or {},

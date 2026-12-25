@@ -1,4 +1,16 @@
 local M={}
+-- Only migrate saved settings. Live control requests must send seven bands.
+function M.load(defaults,config)
+  local g=config.eq_db
+  if type(g)=='table'and #g==5 then
+    if g[1]==6 and g[2]==3.6 and g[3]==-1.4 and g[4]==-1 and g[5]==0.5 then
+      config.eq_db=defaults.eq_db
+    else
+      config.eq_db={g[1],g[2],0,g[3],0,g[4],g[5]}
+    end
+  end
+  return M.validate(defaults,config)
+end
 function M.validate(base,patch)
   if type(patch)~='table'then return nil,'无效设置'end
   local c={};for k,v in pairs(base)do c[k]=v end
@@ -18,10 +30,11 @@ function M.validate(base,patch)
   for _,k in ipairs({'volume','hpf_hz','vbass_low_hpf','vbass_low_lpf','vbass_out_hpf','vbass_out_lpf'})do c[k]=math.floor(c[k])end
   if patch.vbass~=nil then if type(patch.vbass)~='boolean'then return nil,'低音开关无效'end;c.vbass=patch.vbass end
   if patch.eq_db~=nil then
-    if type(patch.eq_db)~='table'or #patch.eq_db~=5 then return nil,'需要五段 EQ'end
+    if type(patch.eq_db)~='table'or #patch.eq_db~=7 then return nil,'需要七段 EQ'end
     c.eq_db={}
-    for i=1,5 do local n=patch.eq_db[i]
-      if type(n)~='number'or n~=n or n< -6 or n>6 then return nil,'EQ 范围为 -6 到 +6 dB'end
+    for i=1,7 do
+      local n,max_db=patch.eq_db[i],i<=2 and 8 or 6
+      if type(n)~='number'or n~=n or n< -6 or n>max_db then return nil,'EQ 范围为 -6 到 +'..max_db..' dB'end
       c.eq_db[i]=math.floor(n*10+0.5)/10
     end
   end
@@ -29,9 +42,8 @@ function M.validate(base,patch)
   return c
 end
 function M.apply(audio,c)
-  local g=c.eq_db
-  local ok,e=audio.effects(math.floor(g[1]*10+0.5),math.floor(g[2]*10+0.5),math.floor(g[3]*10+0.5),
-    math.floor(g[4]*10+0.5),math.floor(g[5]*10+0.5),c.hpf_hz,c.vbass,
+  local function gain(i)return math.floor(c.eq_db[i]*10+0.5)end
+  local ok,e=audio.effects(gain(1),gain(2),gain(3),gain(4),gain(5),gain(6),gain(7),c.hpf_hz,c.vbass,
     math.floor(c.vbass_mix*1000+0.5),math.floor(c.vbass_drive*1000+0.5),
     c.vbass_low_hpf,c.vbass_low_lpf,c.vbass_out_hpf,c.vbass_out_lpf)
   if ok then audio.volume(c.volume)end

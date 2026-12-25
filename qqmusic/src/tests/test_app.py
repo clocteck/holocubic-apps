@@ -29,6 +29,7 @@ class Host:
         self.lua.globals().read_module=lambda name:(ROOT/'package'/Path(name).name).read_text(encoding='utf-8')
         self.lua.execute('''
           function dofile(path)return assert(load(read_module(path),path))()end
+          app={current=function()return {entry='/sd/apps/music_copy/main.lua'}end}
           json={encode=encode,decode=decode}; ms=0
           time={get=function()return 1789524123,456789 end}
           store={load=function()return nil end,save=function(_,s)saved=s;return true end}
@@ -77,9 +78,10 @@ class AppTests(unittest.TestCase):
         self.assertEqual(struct.unpack('<iiHHI',bmp[18:34]),(96,-96,1,16,3))
         html=(ROOT/'package/info.html').read_text(encoding='utf-8')
         self.assertIn('href="/main"',html)
-        self.assertIn('v1.0.3',html)
-        self.assertIn('version = 1.0.3',(ROOT/'package/app.info').read_text(encoding='utf-8'))
-        self.assertIn('"1.0.3"',(ROOT/'src/main/ncm_music.c').read_text(encoding='utf-8'))
+        self.assertIn('v1.0.4',html)
+        self.assertIn('改成 7 段 EQ，修复部分 Bug，优化音质。',html)
+        self.assertIn('version = 1.0.4',(ROOT/'package/app.info').read_text(encoding='utf-8'))
+        self.assertIn('"1.0.4"',(ROOT/'src/main/ncm_music.c').read_text(encoding='utf-8'))
         self.assertNotIn('每日推荐',html)
         icon=re.search(r'src="data:image/png;base64,([^"]+)"',html)
         self.assertIsNotNone(icon)
@@ -130,6 +132,11 @@ class AppTests(unittest.TestCase):
         self.h.run("P.top(26,0,result); old=net.last; P.cancel(); respond(old,'{}'); assert(got==nil); P.top(26,0,result); ms=21000; P.poll(); assert(not P.busy and err)")
     def test_response_limit(self):
         self.h.run("P.top(26,0,result); respond(net.last,string.rep('x',262145)); assert(got==nil and err and not P.busy)")
+    def test_effects_settings(self):
+        self.h.lua.globals().ROOT=ROOT.as_posix()
+        self.h.run((ROOT/'src/tests/test_effects.lua').read_text(encoding='utf-8'))
+    def test_renewal(self):
+        self.h.run((ROOT/'src/tests/test_renewal.lua').read_text(encoding='utf-8'))
     def test_session(self):
         self.h.run("assert(not P.save_session({musicid='1',musickey='a;bad'})); assert(P.save_session({str_musicid='4294967295',musickey='private'})); assert(saved.musicid=='4294967295'); assert(not json.encode(P.diagnostics):find('private'))")
     def test_cover_whitelist(self):

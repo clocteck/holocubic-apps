@@ -1,6 +1,5 @@
 -- Splash first, then one full font per timer turn; only 13/16 px Chinese.
-return function()
-  local DIR='/sd/apps/netease/'
+return function(DIR)
   local U={fonts={},cache={},hidden={},colors={},stage=0,ready=false}
   local root=lv_scr_act();lv_obj_clean(root);local part=LV_PART_MAIN or 0
   lv_obj_set_style_bg_color(root,0,part);lv_obj_set_style_bg_opa(root,255,part)
@@ -134,7 +133,7 @@ return function()
     text(U.badge,about and About.badge or playing and ((A.clock_text or '--:--')..' · '..View.rate(A.player.stats)) or
       login and '' or library and (S.tab..' / 3')or
       string.format('%d / %d',#S.items>0 and S.cursor or 0,#S.items))
-    text(U.status,about and ''or (A.error~=''and A.error or A.message or ''))
+    text(U.status,about and ''or (A.error~=''and A.error or (playing and View.startup(A.player))or A.message or ''))
     local raw,item;if A.covers then raw,item=A.covers.get(View.cover(S,A))end
     if login or about then hide(U.art,true)end
     local cover_changed=raw~=U.artdata
@@ -164,7 +163,7 @@ return function()
         lv_obj_set_pos(U.art,12+math.floor((size-item.width*zoom/256)/2),40+math.floor((size-item.height*zoom/256)/2))
       end
     end
-    if login then text(U.hint,'Home 刷新二维码');text(U.time,'长按 Home 退出');return end
+    if login then text(U.hint,A.auth_state=='retry'and 'Home 重试验证'or 'Home 刷新二维码');text(U.time,'长按 Home 退出');return end
     if about then
       text(U.accountLabel,'当前账户')
       text(U.account,A.nickname or '未登录');text(U.accountState,A.uid and '已登录'or '未登录')
@@ -177,7 +176,7 @@ return function()
         lv_obj_set_pos(U.sub,12,179);lv_obj_set_width(U.sub,92)
       end
       text(U.title,song.name or '还没有歌曲');text(U.sub,A.artist or '先到音乐库选歌')
-      local lines=View.lyrics(A.lyrics,A.player.position or 0,A.lyric_status)
+      local lines=A.lyric_rows or View.lyrics(A.lyrics,A.player.position or 0,A.lyric_status)
       for i,o in ipairs(U.lines)do
         if layout_changed then
           local y,height=View.lyric_row(i)
@@ -191,7 +190,7 @@ return function()
       local pos=math.floor(A.player.position or 0);local total=math.floor((song.dt or song.duration or 0)/1000)
       text(U.time,string.format('%02d:%02d / %02d:%02d',pos//60,pos%60,total//60,total%60))
       local names={idle='待播放',playing='播放中',paused='已暂停',buffering='缓冲中',error='播放失败',ended='播放结束'}
-      text(U.hint,(names[state]or state)..' · Home 暂停')
+      text(U.hint,state=='error'and 'Home 重试'or (names[state]or state)..' · Home 暂停')
       local pixels=math.max(1,math.floor(296*math.min(1,total>0 and pos/total or 0)))
       if U.progress_pixels~=pixels then lv_obj_set_width(U.progress,pixels);U.progress_pixels=pixels end
     else

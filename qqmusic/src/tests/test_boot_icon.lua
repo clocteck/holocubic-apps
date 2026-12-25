@@ -1,6 +1,6 @@
 local Boot=dofile(ROOT..'/package/boot_icon.lua')
 local shown,loaded,cleared,freed,created=false,false,false,0,0
-lv_img_load_bmp565=function(path)assert(path=='/sd/apps/test/boot.bmp');return 7 end
+lv_img_load_bmp565=function(path)assert(path=='S:/apps/test/boot.bmp');return 7 end
 lv_img_create=function(root)created=created+1;return 9 end
 lv_obj_add_flag=function()shown=false end
 lv_img_set_src=function(id,source)

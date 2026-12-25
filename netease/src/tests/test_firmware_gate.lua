@@ -24,7 +24,7 @@ lv_label_create=function()return 1 end;lv_obj_set_width=function()end;lv_obj_set
 lv_obj_set_style_text_color=function()end;lv_obj_set_style_text_font=function()end
 lv_label_set_text=function(_,text)shown=text end
 lv_font_load=function()return 12 end;lv_font_free=function()freed=freed+1 end
-app={set_home_exit=function()return true end,exit=function()exited=exited+1 end}
+app={current=function()return {entry='/sd/apps/music_copy/main.lua'}end,set_home_exit=function()return true end,exit=function()exited=exited+1 end}
 key={HOME=1,LONG_START=2,on=function(_,fn)home=fn end,off=function()end}
 tmr={create=function()error('must not schedule normal startup')end}
 require=function()error('must not load native module')end

@@ -1,7 +1,9 @@
 -- Account-scoped, RAM-only signed-URL cache. Never downloads audio or exposes URLs in state().
-local M={MAX_ENTRIES=3,MAX_ATTEMPTS=2}
+local M={MAX_ENTRIES=3}
+local retry_delay={500,800}
 function M.new(provider,now,fetch)
   local R={busy=false,foreground=false,generation=0,cache={},order={},failed={},hits=0,requests=0}
+  provider.playback=true
   local active
   function R.cancel()
     R.generation=R.generation+1;active=nil;R.busy=false;R.foreground=false;provider.cancel()
@@ -24,8 +26,9 @@ function M.new(provider,now,fetch)
     job.retry_at=nil;job.attempts=job.attempts+1;R.requests=R.requests+1
     fetch(job.song,function(item,err)
       if active~=job or job.generation~=R.generation then return end
-      if not item and provider.diagnostics.retryable and job.attempts<(job.prefetch and 1 or M.MAX_ATTEMPTS)then
-        job.retry_at=now()+500;return
+      local delay=retry_delay[job.attempts]
+      if not item and not job.prefetch and provider.diagnostics.retryable and delay then
+        job.retry_at=now()+delay;return
       end
       local metrics={cache_hit=false,attempts=job.attempts,total_ms=now()-job.at,
         queue_ms=provider.diagnostics.queue_ms or 0,headers_ms=provider.diagnostics.headers_ms or 0,
@@ -50,6 +53,10 @@ function M.new(provider,now,fetch)
     end)
   end
   function R.get(song,done,force)
+    if not force and active and key(active.song)==key(song)then
+      active.prefetch=false;active.done=done;R.foreground=true
+      return
+    end
     R.cancel()
     if force then R.invalidate(song)end
     local hit=not force and cached(song)
@@ -58,7 +65,9 @@ function M.new(provider,now,fetch)
     active={song=song,done=done,generation=R.generation,at=now(),attempts=0}
     attempt()
   end
-  function R.prefetch(song)
+  function R.prefetch(song,current,position)
+    local duration=current and tonumber(current.dt or current.duration)
+    if not duration or duration<=0 or duration/1000-(position or 0)>25 then return end
     if not song or R.busy or cached(song)or now()<(R.failed[key(song)]or 0)then return end
     R.generation=R.generation+1;R.busy=true;R.foreground=false
     active={song=song,prefetch=true,generation=R.generation,at=now(),attempts=0}
@@ -66,6 +75,11 @@ function M.new(provider,now,fetch)
   end
   function R.poll()
     provider.poll()
+    if active and not active.retry_at and provider.diagnostics.phase=='callback_error'then
+      local done=active.done
+      R.cancel()
+      if done then done(nil,'播放地址响应异常，请重试')end
+    end
     if active and active.retry_at and now()>=active.retry_at then attempt()end
   end
   function R.state()

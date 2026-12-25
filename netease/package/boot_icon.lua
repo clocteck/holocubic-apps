@@ -7,7 +7,7 @@ function M.show(root,dir)
     if B.handle then pcall(lv_img_free_handle,B.handle);B.handle=nil end
   end
   if type(lv_img_load_bmp565)~='function'then B.error='image loader unavailable';return B end
-  local ok,handle=pcall(lv_img_load_bmp565,dir..'boot.bmp')
+  local ok,handle=pcall(lv_img_load_bmp565,dir:gsub('^/sd/','S:/')..'boot.bmp')
   if not ok or type(handle)~='number'or handle<=0 then B.error='startup icon unavailable';return B end
   B.handle=handle
   local good=pcall(function()

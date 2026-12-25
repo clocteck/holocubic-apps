@@ -1,4 +1,4 @@
-local DIR='/sd/apps/netease'
+local DIR=assert(app.current().entry:match('^(.+)/[^/]+$'))
 local previous=rawget(_G,'NETEASE_APP')
 if previous and previous.stop then previous.stop()end
 local A={alive=true,error='',message='正在启动',song=nil,lyric='',timers={},view_generation=0,play_generation=0}
@@ -43,7 +43,7 @@ local function boot()
   config.volume=A.volume.value;defaults.volume=A.volume.value
   for k,v in pairs(defaults)do if config[k]==nil then config[k]=v end end
   local Effects=dofile(DIR..'/effects.lua')
-  local valid,validation_error=Effects.validate(defaults,config)
+  local valid,validation_error=Effects.load(defaults,config)
   if not valid then A.error=validation_error;config=defaults else config=valid end
   local ok,err=Effects.apply(A.audio,config)
   if not ok then error(err)end
@@ -56,11 +56,14 @@ local function boot()
   local function render()
     if not A.alive then return end
     A.lyrics=lyricLoader.lines;A.lyric_status=lyricLoader.status
+    A.lyric_rows=View.lyrics(A.lyrics,player.position or 0,A.lyric_status)
+    A.lyric=A.lyric_status=='ready'and A.lyric_rows[3]or ''
     if not A.clock_check_at or now()>=A.clock_check_at then
       A.clock_check_at=now()+1000
       A.clock_text,A.clock_dst=View.clock(time)
     end
-    local cover=View.cover(S,A);A.covers.want(cover and {cover}or {})
+    local cover=View.cover(S,A)
+    if A.cover_url~=cover then A.cover_url=cover;A.covers.want(cover and {cover}or {})end
     U.render(S,A)
   end
   local function failure(msg)A.error=msg or '请求失败';A.message='';render()end
@@ -125,7 +128,9 @@ local function boot()
   play_index=function(index)
     if #S.queue==0 then A.message='请先从音乐库选择歌曲';render();return end
     A.play_generation=A.play_generation+1;local g=A.play_generation
-    A.view_generation=A.view_generation+1;provider.cancel();metaProvider.cancel();resolver.cancel();A.covers.suspend();player.stop()
+    A.view_generation=A.view_generation+1;local started=now()
+    provider.cancel();metaProvider.cancel();A.covers.suspend();player.stop()
+    player.starting=started
     A.url_refreshed=false
     S.index=(index-1)%#S.queue+1;S.page='player'
     A.error='';A.message='获取播放地址…';A.lyric='';A.lyrics=nil;A.ended_handled=false
@@ -137,36 +142,64 @@ local function boot()
       A.song=song;A.artist=artist(song);render()
       resolver.get(song,function(item,e)
         if not valid()then return end
-        if not item then lyricLoader.cancel();failure(e);return end
+        if not item then player.starting=nil;lyricLoader.cancel();failure(e);return end
         A.message='';player.play(item);render()
         -- Lyrics are deliberately deferred until streaming has built a buffer.
         lyricLoader.enable()
       end)
     end
     if A.queue_cache and A.queue_cache[tostring(id)]then fetch_url(A.queue_cache[tostring(id)])
-    else urlProvider.details({id},function(doc,e)
-      if not valid()then return end
-      if not doc or not doc.songs or not doc.songs[1]then lyricLoader.cancel();failure(e or '歌曲信息不可用');return end
-      fetch_url(doc.songs[1])
-    end)end
+    else
+      resolver.cancel()
+      urlProvider.details({id},function(doc,e)
+        if not valid()then return end
+        if not doc or type(doc.songs)~='table'or type(doc.songs[1])~='table'then
+          player.starting=nil;lyricLoader.cancel();failure(e or '歌曲信息不可用');return
+        end
+        fetch_url(doc.songs[1])
+      end)
+    end
   end
+  local function clear_account()
+    libraryCache.clear();browserList.clear();library_ids={};cache={}
+    A.uid=nil;A.nickname=nil;A.account=nil;A.queue_cache=nil;A.tab_covers={}
+    A.song=nil;A.artist='';A.lyric='';S.items={};S.queue={};S.index=1;S.tab=1
+  end
+  local verify_at,verify_attempts,empty_account=0,0,false
   load_account=function()
-    A.message='正在验证登录…';A.error='';render()
+    A.auth_state='checking'
+    if not A.uid then A.message='正在验证登录…';A.error='';render()end
     provider.account(function(doc,e)
       if not A.alive then return end
       local account=Account.parse(doc)
+      local code=provider.diagnostics.code
       if not account then
-        S.page='login';A.message='Home 重新扫码';failure(e or '登录失效');return
+        local empty=doc and doc.code==200 and not doc.account and not doc.profile
+        if code==301 or code==302 or (empty and empty_account)then
+          clear_account();login();return
+        end
+        -- Connectivity and malformed replies never invalidate a saved login.
+        empty_account=empty
+        verify_attempts=math.min(verify_attempts+1,4)
+        verify_at=now()+({2000,5000,15000,30000})[verify_attempts]
+        A.auth_state='retry';provider.verify=true
+        if not A.uid then failure('登录验证失败，将自动重试')end
+        return
       end
-      libraryCache.clear()
+      empty_account=false;verify_attempts=0;verify_at=0;provider.verify=nil;A.auth_state='ready'
+      local same=A.uid==account.id
+      if not same then clear_account()end
       A.account=account;A.uid=account.id;A.nickname=account.nickname
+      if same then
+        if A.error=='登录状态待确认'then A.error='登录有效，请重试'end
+        return
+      end
       A.qr_key=nil;U.qr(nil,A.audio)
-      local saved,saveerr=provider.save_session()
       S.tab=1;open_library()
-      if not saved then A.error=saveerr;render()end
     end)
   end
   login=function()
+    empty_account=false;provider.verify=nil;verify_at=0;verify_attempts=0;A.auth_state='qr'
     A.view_generation=A.view_generation+1;A.play_generation=A.play_generation+1
     lyricLoader.clear();resolver.clear();metaProvider.cancel();player.stop();provider.cancel();S.page='login';A.qr_key=nil
     A.error='';A.message='获取二维码…';U.qr(nil,A.audio);render()
@@ -187,7 +220,10 @@ local function boot()
       if next_index then play_index(next_index)end
     elseif command=='pause'then
       if player.status=='error' or player.status=='idle' or player.status=='ended'then play_index(S.index)else player.pause()end
-    elseif command=='login'then if not provider.busy then login()end
+    elseif command=='login'then
+      if not provider.busy then
+        if A.auth_state=='retry'then load_account()else login()end
+      end
     elseif command=='library'then open_library()
     elseif command=='select'then
       local item=S.items[S.cursor];if not item then return end
@@ -236,9 +272,7 @@ local function boot()
       lyricLoader.cancel();player.stop()
       local ok,err=provider.logout()
       if not ok then failure(err);return nil,err end
-      libraryCache.clear();browserList.clear();library_ids={};cache={}
-      A.uid=nil;A.nickname=nil;A.account=nil;A.queue_cache=nil;A.tab_covers={}
-      A.song=nil;A.artist='';A.lyric='';S.items={};S.queue={};S.index=1;S.tab=1
+      clear_account()
       login()
     elseif cmd=='play_mode'then
       if not PlayMode.valid(doc.mode)then return nil,'播放模式无效'end
@@ -296,12 +330,21 @@ local function boot()
     if app.exiting()then A.stop();return end
     if player.status=='error'then
       A.error=player.error
+      if player.error_kind=='startup_timeout'then
+        A.play_generation=A.play_generation+1
+        resolver.cancel();player.error_kind=nil;A.message=''
+      end
       if player.error_kind=='cdn_auth'and not player.audible and not A.url_refreshed and A.song then
         A.url_refreshed=true;local g=A.play_generation
+        player.status='idle';A.error='';A.message='更新播放地址…'
         resolver.get(A.song,function(item,e)
           if not A.alive or g~=A.play_generation then return end
-          if item then A.error='';player.play(item)else failure(e)end
+          A.message=''
+          if item then A.error='';player.play(item)else player.starting=nil;lyricLoader.cancel();failure(e)end
         end,true)
+      else
+        player.starting=nil
+        if lyricLoader.status=='loading'then lyricLoader.cancel()end
       end
     end
     if player.status=='ended' and not A.ended_handled then
@@ -319,7 +362,7 @@ local function boot()
           if doc.code==803 then
             A.qr_key=nil
             local saved,saveerr=provider.save_session()
-            if not saved then failure(saveerr);A.message='Home 重新扫码';return end
+            if not saved then failure(saveerr);return end
             load_account()
           elseif doc.code==802 then A.message='已扫码，请在手机确认'
           elseif doc.code==800 then A.qr_key=nil;A.message='二维码已过期，Home 刷新'
@@ -329,24 +372,29 @@ local function boot()
     end
     lyricLoader.poll(player.status~='buffering'and
       not resolver.foreground and ((player.stats and (player.stats.buffer_bytes or 0)>=32768)or player.status=='paused'))
-    A.lyrics=lyricLoader.lines;A.lyric_status=lyricLoader.status
-    if A.lyrics then
-      local text='';for _,line in ipairs(A.lyrics)do if line.at>(player.position or 0)then break end;text=line.text end
-      A.lyric=text
-    end
-    A.covers.poll(not resolver.foreground and lyricLoader.status~='loading')
+    if not player.starting then A.covers.poll(not resolver.foreground and lyricLoader.status~='loading')end
     local background=A.uid and not resolver.busy and not metaProvider.busy and not metaNet.current and not metaNet.pending and
       not provider.busy and not apiNet.current and not apiNet.pending and
-      lyricLoader.status~='loading'and player.status~='buffering'and
+      lyricLoader.status~='loading'and not player.starting and player.status~='buffering'and
       (player.status~='playing'or (player.stats.buffer_bytes or 0)>=196608)and
       ((player.stats.psram_free or 0)==0 or player.stats.psram_free>=524288)
+    if provider.save_at and A.uid and provider.cookie.MUSIC_U and now()>=provider.save_at and
+        not player.starting and player.status~='buffering'then
+      local ok,e=provider.save_session()
+      if not ok then failure(e)end
+    end
+    if provider.verify and now()>=verify_at and not provider.busy and not resolver.busy and
+        not player.starting and player.status~='playing'and player.status~='paused'then
+      load_account()
+    end
+    background=background and not provider.verify
     if background and player.status=='playing'and config.play_mode=='ordered'and S.index<#S.queue then
-      resolver.prefetch({id=S.queue[S.index+1]})
+      resolver.prefetch({id=S.queue[S.index+1]},A.song,player.position)
     end
     libraryCache.poll(A.uid,background and not resolver.busy,S.tab)
     urlNet.poll()
     metaNet.poll(not resolver.busy and not urlNet.current)
-    apiNet.poll(not resolver.busy and not metaNet.current and not metaNet.pending and player.status~='buffering')
+    apiNet.poll(not resolver.busy and not metaNet.current and not metaNet.pending and not player.starting and player.status~='buffering')
     A.tab_covers=A.tab_covers or {}
     for tab=1,3 do local cover=libraryCache.cover(tab);if cover then A.tab_covers[tab]=cover end end
     render()
@@ -386,7 +434,7 @@ end
 A.shutdown=A.stop
 function A.boot_failed(booterr)
   -- Startup has not accepted a login response; this error contains no credentials.
-  pcall(function()file.putcontents('/sd/apps/netease/boot-error.txt',tostring(booterr))end)
+  pcall(function()file.putcontents(DIR..'/boot-error.txt',tostring(booterr))end)
   A.stop()
   if app.set_home_exit then pcall(app.set_home_exit,false)end
   local root=lv_scr_act();lv_obj_clean(root)
@@ -402,7 +450,7 @@ if not compatible then
   A.version_cleanup=Firmware.show(DIR,system_version,function()A.stop();app.exit()end)
   return
 end
-local shown,splasherr=pcall(function()A.ui=dofile(DIR..'/ui.lua')()end)
+local shown,splasherr=pcall(function()A.ui=dofile(DIR..'/ui.lua')(DIR..'/')end)
 if not shown then A.boot_failed(splasherr)
 else
   local startup=tmr.create();A.timers[#A.timers+1]=startup

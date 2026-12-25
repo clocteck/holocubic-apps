@@ -18,19 +18,28 @@ function M.rate(stats)
   local rate=stats and (stats.output_rate or stats.source_rate)or 0
   return type(rate)=='number'and rate>0 and string.format('%gk',rate/1000)or '--k'
 end
+local last_lines,last_status,rows
+local current=0
 function M.lyrics(lines,position,status)
-  local current=0
-  for i,line in ipairs(type(lines)=='table'and lines or {})do
-    if line.at>position then break end
-    current=i
+  if lines~=last_lines or status~=last_status or (current>0 and lines[current].at>position)then
+    last_lines,last_status,current,rows=lines,status,0,nil
   end
-  local result={}
+  local previous=current
+  while lines and lines[current+1] and lines[current+1].at<=position do current=current+1 end
+  if rows and previous==current then return rows,current end
+  local result={};rows=result
   for row=1,5 do
     local index=current+row-3
     result[row]=(lines and lines[index]and lines[index].text)or ''
   end
   if not lines or #lines==0 then result[3]=status=='loading'and '加载中'or '暂无歌词' end
   return result,current
+end
+local phases={queued='等待连接…',connecting='连接音频服务器…',buffering='缓冲音频…',retrying='重试连接…'}
+function M.startup(player)
+  if player.starting and not player.paused then
+    return phases[player.metrics and player.metrics.phase]or '获取播放地址…'
+  end
 end
 function M.cover(S,A)
   if S.page=='player'then

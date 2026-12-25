@@ -13,7 +13,7 @@ end
 function M.new(provider,normalize,now)
   local C={tabs={},epoch=0,active=nil,next_at=0}
   local function entry(tab)
-    if not C.tabs[tab]then C.tabs[tab]={ids={},songs={},ready=false,attempts=0,retry_at=0,failed_details={}}end
+    if not C.tabs[tab]then C.tabs[tab]={ids={},songs={},loaded=0,scan=1,ready=false,attempts=0,retry_at=0,failed_details={}}end
     return C.tabs[tab]
   end
   function C.clear()C.epoch=C.epoch+1;C.tabs={};C.active=nil;C.next_at=0 end
@@ -21,7 +21,12 @@ function M.new(provider,normalize,now)
     local result={}
     for _,song in ipairs(songs or {})do
       local s=compact(song)
-      if s then if details then s._ncm_details=true end;e.songs[tostring(s.id)]=s;result[#result+1]=s end
+      if s then
+        local key=tostring(s.id)
+        if details then s._ncm_details=true end
+        if s._ncm_details and not(e.songs[key]and e.songs[key]._ncm_details)then e.loaded=e.loaded+1 end
+        e.songs[key]=s;result[#result+1]=s
+      end
     end
     return result
   end
@@ -47,7 +52,7 @@ function M.new(provider,normalize,now)
         else ids,songs=normalize.daily(doc)end
       end
       if not ids then e.retry_at=now()+3000;done(nil,nil,err or '榜单响应不可用');return end
-      e.ids=ids;e.songs={};e.failed_details={};receive(e,songs,false);e.ready=true;e.attempts=0
+      e.ids=ids;e.songs={};e.loaded=0;e.scan=1;e.failed_details={};receive(e,songs,false);e.ready=true;e.attempts=0
       done(e.ids,e.songs)
     end)
   end
@@ -64,8 +69,8 @@ function M.new(provider,normalize,now)
       -- Unavailable/deleted tracks must not cause an endless background loop.
       for _,id in ipairs(missing)do
         local key=tostring(id)
-        if not e.songs[key]then e.songs[key]={id=id,name='歌曲 '..key,ar={},al={},_ncm_details=true}end
-        e.songs[key]._ncm_details=true
+        if not e.songs[key]then e.songs[key]={id=id,name='歌曲 '..key,ar={},al={}}end
+        if not e.songs[key]._ncm_details then e.songs[key]._ncm_details=true;e.loaded=e.loaded+1 end
       end
       done({songs=songs})
     end)
@@ -77,12 +82,13 @@ function M.new(provider,normalize,now)
     for _,tab in ipairs(order)do
       local e=entry(tab)
       if not e.ready and e.attempts<3 and now()>=e.retry_at then C.load(tab,uid,function()end);return end
-      if e.ready then
+      if e.ready and e.loaded<#e.ids and e.scan<=#e.ids then
         local missing={}
-        for _,id in ipairs(e.ids)do local key=tostring(id)
-          if not(e.songs[key]or {})._ncm_details and (e.failed_details[key]or 0)<3 then
+        for i=e.scan,#e.ids do
+          local id=e.ids[i];local key=tostring(id)
+          if not(e.songs[key]and e.songs[key]._ncm_details)and (e.failed_details[key]or 0)<3 then
             missing[#missing+1]=id;if #missing==20 then break end
-          end
+          elseif #missing==0 then e.scan=i+1 end
         end
         if #missing>0 then C.details(tab,missing,function()end);return end
       end
@@ -94,9 +100,8 @@ function M.new(provider,normalize,now)
   end
   function C.state()
     local out={}
-    for tab=1,3 do local e=entry(tab);local loaded=0
-      for _,id in ipairs(e.ids)do if(e.songs[tostring(id)]or {})._ncm_details then loaded=loaded+1 end end
-      out[tab]={ready=e.ready,total=#e.ids,loaded=loaded,complete=e.ready and loaded==#e.ids}
+    for tab=1,3 do local e=entry(tab)
+      out[tab]={ready=e.ready,total=#e.ids,loaded=e.loaded,complete=e.ready and e.loaded==#e.ids}
     end
     return out
   end

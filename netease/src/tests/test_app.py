@@ -99,23 +99,27 @@ class NativeTests(unittest.TestCase):
         self.assertFalse(dll.qrcodegen_getModule(qr,1,1))
         self.assertTrue(dll.qrcodegen_getModule(qr,3,3))
 
-    def test_output_gain_and_lookahead_protection(self):
+    def test_gain_bass_and_saturation(self):
+        scale=self.dll.ncm_test_bass_scale
+        scale.argtypes=[C.c_uint32];scale.restype=C.c_float
+        for volume,expected in [(0,1),(60,1),(80,.75),(100,.5),(25,1)]:
+            self.assertAlmostEqual(scale(volume),expected)
         gain=self.dll.ncm_test_output_gain
         gain.argtypes=[C.c_uint32];gain.restype=C.c_float
         output=self.dll.ncm_test_output_sample
         output.argtypes=[C.c_float,C.c_uint32,C.POINTER(C.c_uint32)]
         output.restype=C.c_int16
         for volume in [0,1,25,50,100]:
-            previous_gain=65534.0*volume*.01
-            self.assertAlmostEqual(gain(volume)*32767,previous_gain*2,delta=.02)
+            expected_gain=32767.0*5.5*volume*.01
+            self.assertAlmostEqual(gain(volume),expected_gain,delta=.02)
             clipped=C.c_uint32(0)
             for sample in [-.1,0,.1]:
-                self.assertAlmostEqual(output(sample,volume,C.byref(clipped)),sample*previous_gain*2,delta=1.1)
+                self.assertAlmostEqual(output(sample,volume,C.byref(clipped)),sample*expected_gain,delta=1.1)
             self.assertEqual(clipped.value,0)
         clipped=C.c_uint32(0)
-        self.assertAlmostEqual(output(1,100,C.byref(clipped)),.96*32767,delta=1.1)
-        self.assertAlmostEqual(output(-1,100,C.byref(clipped)),-.96*32767,delta=1.1)
-        self.assertEqual(clipped.value,0)
+        self.assertEqual(output(1,100,C.byref(clipped)),32112)
+        self.assertEqual(output(-1,100,C.byref(clipped)),-32112)
+        self.assertEqual(clipped.value,2)
 
     def test_weapi_vectors(self):
         self.dll.ncm_weapi.argtypes=[C.c_char_p,C.c_size_t]
@@ -137,26 +141,61 @@ class NativeTests(unittest.TestCase):
         class Biquad(C.Structure):
             _fields_=[(x,C.c_float) for x in ["b0","b1","b2","a1","a2","z1","z2"]]+[("active",C.c_int)]
         class Effects(C.Structure):
-            _fields_=[("gain10",C.c_int*5)]+[(x,C.c_int)for x in ["hpf_hz","bass","mix1000","drive1000","low_hz","high_hz","out_low_hz","out_high_hz"]]
+            _fields_=[("gain10",C.c_int*7)]+[(x,C.c_int)for x in ["hpf_hz","bass","mix1000","drive1000","low_hz","high_hz","out_low_hz","out_high_hz"]]
         class DSP(C.Structure):
-            _fields_=[("eq",Biquad*5)]+[(x,Biquad)for x in ["hpf","extract_hp","extract_lp","extract_lp2","extract_lp3","output_hp","output_lp"]]+[("settings",Effects)]+[(x,C.c_float)for x in ["headroom","mix","mix_target","mix_slew","drive"]]+[("rate",C.c_uint32)]
+            _fields_=[("eq",Biquad*7)]+[(x,Biquad)for x in ["hpf","extract_hp","extract_lp","output_hp","output_lp"]]+[("settings",Effects)]+[(x,C.c_float)for x in ["headroom","mix","drive","bass_scale","ceiling","limiter","release"]]+[("rate",C.c_uint32),("clipped",C.c_uint32),("limited",C.c_uint32)]
         self.dll.ncm_dsp_configure.argtypes=[C.POINTER(DSP),C.POINTER(Effects),C.c_uint32]
-        self.dll.ncm_dsp_sample.argtypes=[C.POINTER(DSP),C.c_float,C.POINTER(C.c_float)]
+        self.dll.ncm_dsp_sample.argtypes=[C.POINTER(DSP),C.c_float]
         self.dll.ncm_dsp_sample.restype=C.c_float
-        fx=Effects((C.c_int*5)(0,0,0,0,0),0,0,0,3500,50,180,120,600)
+        fx=Effects((C.c_int*7)(),0,0,0,3500,50,180,180,600)
         d=DSP();self.dll.ncm_dsp_configure(C.byref(d),C.byref(fx),44100)
         self.assertTrue(all(not b.active for b in d.eq))
-        bass=C.c_float()
-        self.assertAlmostEqual(self.dll.ncm_dsp_sample(C.byref(d),0.2,C.byref(bass)),0.2,places=6)
-        self.assertEqual(bass.value,0)
-        fx.gain10[:]=[60,36,-14,-10,5];fx.bass=1;fx.mix1000=250;fx.hpf_hz=100
+        self.assertAlmostEqual(self.dll.ncm_dsp_sample(C.byref(d),0.2),0.2,places=6)
+        fx.gain10[:]=[70,80,-20,-37,-30,-13,2];fx.bass=1;fx.mix1000=250;fx.hpf_hz=180
+        self.dll.ncm_dsp_volume.argtypes=[C.POINTER(DSP),C.c_uint32]
+        self.dll.ncm_dsp_volume.restype=None
+        self.dll.ncm_dsp_configure(C.byref(d),C.byref(fx),44100)
+        base=d.headroom
+        for volume,low,mid,mix in [(60,7,8,.25),(61,5,6,.1875),(80,5,6,.1875),
+                                   (81,3,4,.125),(100,3,4,.125),(25,7,8,.25)]:
+            self.dll.ncm_dsp_volume(C.byref(d),volume)
+            for band,freq,db,q in zip(d.eq,[220,420,630,1000,1250,2500,4300],
+                                      [low,mid,-2,-3.7,-3,-1.3,.2],[1,1,1.6,1,1.8,1,1]):
+                a=math.sin(2*math.pi*freq/44100)/(2*q); A=10**(db/40)
+                self.assertAlmostEqual(band.b0,(1+a*A)/(1+a/A),places=6)
+            self.assertAlmostEqual(d.mix,mix)
+            self.assertEqual(d.headroom,base)
+        fx.gain10[0]=-30;fx.gain10[1]=10
+        self.dll.ncm_dsp_configure(C.byref(d),C.byref(fx),44100)
+        low=d.eq[0].b0
+        self.dll.ncm_dsp_volume(C.byref(d),100)
+        self.assertEqual(d.eq[0].b0,low)
+        self.assertFalse(d.eq[1].active)
+        fx.gain10[0]=70;fx.gain10[1]=80
+        # Compare the embedded 1/24 octave scan against a dense independent sweep.
+        import cmath
         for rate in [22050,44100,48000]:
             self.dll.ncm_dsp_configure(C.byref(d),C.byref(fx),rate)
-            for i in range(rate):
-                y=self.dll.ncm_dsp_sample(C.byref(d),math.sin(i*2*math.pi*80/rate),C.byref(bass))
+            filters=[d.hpf,*d.eq]
+            peak=1
+            for f in range(20,rate//2,2):
+                z=cmath.exp(-2j*math.pi*f/rate)
+                gain=1
+                for b in filters:
+                    gain*=abs((b.b0+b.b1*z+b.b2*z*z)/(1+b.a1*z+b.a2*z*z))
+                peak=max(peak,gain)
+            self.assertLessEqual(peak*d.headroom*1.5,1)
+            self.assertGreater(peak*d.headroom*1.5,.99)
+            self.assertGreater(d.headroom,10**(-15.2/20)/1.5)
+            self.dll.ncm_dsp_volume(C.byref(d),100)
+            for i in range(rate//2):
+                y=self.dll.ncm_dsp_sample(C.byref(d),math.sin(i*2*math.pi*370/rate))
                 self.assertTrue(math.isfinite(y))
-                self.assertTrue(math.isfinite(bass.value))
-                self.assertLessEqual(abs(y),0.980001)
+                self.assertLessEqual(abs(y)*32767*5.5,32112)
+            self.assertGreater(d.limited,0)
+            self.assertLess(d.limiter,1)
+            for i in range(rate//2):self.dll.ncm_dsp_sample(C.byref(d),0)
+            self.assertGreater(d.limiter,.99)
 
 class LuaTests(unittest.TestCase):
     def setUp(self):
@@ -337,7 +376,7 @@ class LuaTests(unittest.TestCase):
           lv_font_load=function(path)loaded[#loaded+1]=path;return #loaded+100 end
           local original=dofile
           dofile=function(path)return original((path:gsub('/sd/apps/netease',ROOT..'/package')))end
-          local u=dofile(ROOT..'/package/ui.lua')()
+          local u=dofile(ROOT..'/package/ui.lua')('/sd/apps/netease/')
           assert(not u.ready and #loaded==1 and loaded[1]:find('boot13'))
           assert(not u.load_next() and #loaded==2 and loaded[2]:find('ui13'))
           assert(not u.load_next() and #loaded==3 and loaded[3]:find('ui16'))
@@ -423,9 +462,10 @@ class LuaTests(unittest.TestCase):
         self.assertEqual(struct.unpack('<iiHHI',bmp[18:34]),(96,-96,1,16,3))
         html=(ROOT/'package/info.html').read_text(encoding='utf-8')
         self.assertIn('href="/main"',html)
-        self.assertIn('v1.0.3',html)
-        self.assertIn('version = 1.0.3',(ROOT/'package/app.info').read_text(encoding='utf-8'))
-        self.assertIn('"1.0.3"',(ROOT/'src/main/ncm_music.c').read_text(encoding='utf-8'))
+        self.assertIn('v1.0.4',html)
+        self.assertIn('改成 7 段 EQ，修复部分 Bug，优化音质。',html)
+        self.assertIn('version = 1.0.4',(ROOT/'package/app.info').read_text(encoding='utf-8'))
+        self.assertIn('"1.0.4"',(ROOT/'src/main/ncm_music.c').read_text(encoding='utf-8'))
         icon=re.search(r'src="data:image/png;base64,([^"]+)"',html)
         self.assertIsNotNone(icon)
         self.assertEqual(base64.b64decode(icon[1]),png)

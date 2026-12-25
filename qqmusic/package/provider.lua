@@ -73,14 +73,14 @@ function M.new(native,net,json,storage,now,owner)
   if type(saved)=='table'and type(saved.musicid)=='string'and saved.musicid:match('^%d+$')and
     type(saved.musickey)=='string'and #saved.musickey<8192 and not saved.musickey:find('[\r\n;]')then P.session=saved end
   function P.fork(channel)return M.new(native,channel,json,storage,now,P)end
-  function P.cancel()P.generation=P.generation+1;P.busy=false;P.finish=nil;net.cancel()end
+  function P.cancel()P.generation=P.generation+1;P.busy=false;P.finish=nil;P.waiting_auth=nil;net.cancel()end
   function P.raw(url,options,done)
     P.cancel();local g=P.generation;P.busy=true;options=options or {}
     P.diagnostics={phase='request',operation=options.operation or 'api',started=now(),retryable=false}
     local headers={['Accept-Encoding']='identity',['User-Agent']='Mozilla/5.0',Referer='https://y.qq.com/'}
     for k,v in pairs(options.headers or {})do headers[k]=v end
-    P.network_timeout=(options.timeout or 12000)+8000
-    local c=net.create(url,{method=options.method or 'GET',body=options.body,async=true,timeout=options.timeout or 12000,
+    P.network_timeout=P.playback and 6000 or (options.timeout or 12000)+8000
+    local c=net.create(url,{method=options.method or 'GET',body=options.body,async=true,timeout=P.playback and 4000 or options.timeout or 12000,
       bufsz=4096,max_redirects=0,headers=headers})
     P.connection=c
     local chunks,bytes,status,response_headers={},0,0,{}
@@ -89,6 +89,7 @@ function M.new(native,net,json,storage,now,owner)
       P.generation=P.generation+1;P.busy=false;P.finish=nil;P.diagnostics.phase=err and 'error'or 'complete'
       P.diagnostics.total_ms=now()-P.diagnostics.started
       local ok=pcall(done,raw,err,status,response_headers)
+      if not ok then P.diagnostics.phase='callback_error'end
       if not ok and P.on_error then P.on_error('QQ音乐响应处理失败')end
     end
     P.finish=finish
@@ -110,16 +111,21 @@ function M.new(native,net,json,storage,now,owner)
       chunks[#chunks+1]=chunk
     end)
     c:on('error',function()P.diagnostics.retryable=true;finish(nil,'QQ音乐连接失败，请重试')end)
-    c:on('complete',function()if status==0 then finish(nil,'QQ音乐未返回响应')else finish(table.concat(chunks))end end)
+    c:on('complete',function(code)
+      if g~=P.generation then return end
+      local redirect=options.redirect and (status==302 or status==303)
+      if (code and code<0 and not redirect)or status==0 then P.diagnostics.retryable=true;finish(nil,'QQ音乐连接中断')
+      else finish(table.concat(chunks))end
+    end)
     c:request()
   end
   local function decode(raw,err,done)
     if not raw then done(nil,err);return end
     local ok,doc=pcall(json.decode,M.protect_ids(raw))
     if not ok or type(doc)~='table'then done(nil,'QQ音乐响应格式不兼容');return end
-    if doc.code and doc.code~=0 then done(nil,'QQ音乐接口错误 '..tostring(doc.code));return end;done(doc)
+    if doc.code and doc.code~=0 then done(nil,'QQ音乐接口错误 '..tostring(doc.code),doc.code);return end;done(doc)
   end
-  function P.rpc(module,method,param,done,comm,options)
+  function P.rpc(module,method,param,done,comm,options,replayed)
     if owner then P.session=owner.session end
     -- A login code must not be exchanged under a previously saved account.
     local session=options and options.anonymous and {}or P.session
@@ -129,10 +135,27 @@ function M.new(native,net,json,storage,now,owner)
     local body=json.encode({comm=common,req_0={module=module,method=method,param=param}})
     P.raw('https://u.y.qq.com/cgi-bin/musicu.fcg',{method='POST',body=body,
       headers={['Content-Type']='application/json',Cookie=M.cookie_header({uin=session.musicid,qqmusic_uin=session.musicid,qqmusic_key=session.musickey,qm_keyst=session.musickey})},operation=method},function(raw,e)
-      decode(raw,e,function(doc,err)
-        local result=doc and doc.req_0;if not result then done(nil,err or 'QQ音乐接口无数据');return end
-        P.diagnostics.code=result.code
-        if result.code~=0 then done(nil,'QQ音乐接口错误 '..tostring(result.code));return end;done(result.data)
+      decode(raw,e,function(doc,err,outer)
+        local result=doc and doc.req_0
+        local code=outer or (type(result)=='table'and result.code)
+        P.diagnostics.code=code
+        local root=owner or P
+        if session.musicid and root.renew and not (options and options.renewal)and
+            (code==1000 or code==104400 or code==104401)then
+          if replayed then done(nil,'登录已失效，请重新扫码');return end
+          local generation=P.generation
+          P.waiting_auth=true;P.busy=true;P.diagnostics.phase='renewing'
+          root.renew(P,session,function(ok,why)
+            if not P.alive or P.generation~=generation then return end
+            P.waiting_auth=nil;P.busy=false
+            if ok then P.rpc(module,method,param,done,comm,options,true)
+            else P.diagnostics.phase='error';done(nil,why)end
+          end)
+          return
+        end
+        if type(result)~='table'then done(nil,err or 'QQ音乐接口无数据');return end
+        if code~=0 then done(nil,'QQ音乐接口错误 '..tostring(code));return end
+        done(result.data)
       end)
     end)
   end
@@ -182,12 +205,13 @@ function M.new(native,net,json,storage,now,owner)
     if owner then P.session=owner.session end
     P.rpc('vkey.GetVkeyServer','CgiGetVkey',{guid='2796982635',songmid={song.mid},songtype={song.songtype or 0},
       uin=P.session.musicid or '0',loginflag=P.session.musickey and 1 or 0,platform='20',filename={'M500'..song.media_mid..'.mp3'}},function(d,e)
-      local item=d and d.midurlinfo and d.midurlinfo[1];local purl=item and item.purl
+      local item=type(d)=='table'and type(d.midurlinfo)=='table'and d.midurlinfo[1]
+      local purl=type(item)=='table'and item.purl
       if type(purl)~='string'or purl==''then done(nil,e or '歌曲不可播：请登录并确认账号播放权限');return end
       if not purl:match('^M500[%w]+%.mp3%?')or purl:find('[\r\n]')then done(nil,'未返回完整标准 MP3，已拒绝试听或其他格式');return end
       local urls,seen={},{}
-      for _,sip in ipairs(d.sip or {})do
-        local h=sip:match('^https?://([^/]+)/$')
+      for _,sip in ipairs(type(d.sip)=='table'and d.sip or {})do
+        local h=type(sip)=='string'and sip:match('^https?://([^/]+)/$')
         if h and h:match('%.stream%.qqmusic%.qq%.com$')then
           local url=sip:gsub('^http:','https:')..purl
           if not seen[url]and #urls<3 then seen[url]=true;urls[#urls+1]=url end
@@ -199,14 +223,29 @@ function M.new(native,net,json,storage,now,owner)
     P.raw('https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?'..M.query({songmid=id,format='json',nobase64=1}),
       {operation='lyric',limit=65536},function(raw,e)decode(raw,e,function(d,err)done(d and {lrc={lyric=d.lyric}}or nil,err)end)end)
   end
-  function P.save_session(session)
+  function P.save_session(session,previous)
     if type(session)~='table'or type(session.musickey)~='string'or #session.musickey==0 or #session.musickey>8192 or
       session.musickey:find('[\r\n;]')then return nil,'未收到有效音乐凭据'end
-    local id=tostring(session.str_musicid or session.musicid or '')
+    local id=tostring(session.str_musicid~=''and session.str_musicid or session.musicid or '')
+    if previous and (P.session~=previous or previous.musicid~=id)then return nil,'续期账号不匹配'end
     if not id:match('^%d+$')or id=='0'then return nil,'无效账号标识'end
     local clean={musicid=id,musickey=session.musickey,login_type=session.login_type or session.loginType or 2,
       encrypt_uin=type(session.encryptUin)=='string'and session.encryptUin or '',
       nickname=type(session.nick)=='string'and session.nick or 'QQ音乐用户'}
+    if previous then
+      clean.login_type=previous.login_type
+      if clean.encrypt_uin==''then clean.encrypt_uin=previous.encrypt_uin end
+      if not session.nick then clean.nickname=previous.nickname end
+    end
+    for _,key in ipairs({'openid','unionid','refresh_key','refresh_token','access_token'})do
+      local value=session[key]
+      if value==nil and previous then value=previous[key]end
+      if type(value)=='string'and value~=''and #value<8192 then clean[key]=value end
+    end
+    for _,key in ipairs({'expired_at','musickeyCreateTime','keyExpiresIn','needRefreshKeyIn'})do
+      local value=tonumber(session[key])
+      if value and value>0 then clean[key]=value end
+    end
     local saved,e=storage.save('session',clean);if not saved then return nil,e end;P.session=clean;return true
   end
   function P.account(done)
@@ -249,10 +288,10 @@ function M.new(native,net,json,storage,now,owner)
   end
   function P.poll()
     local c=P.connection;local started=c and c.started_at
-    local expired=started and (now()-started>(P.network_timeout or 20000)or
-      (not P.diagnostics.first_byte_ms and now()-started>10000))or
-      (not started and now()-(P.diagnostics.started or now())>10000)
-    if P.busy and expired then
+    local expired=started and (now()-started>=(P.network_timeout or 20000)or
+      (not P.diagnostics.first_byte_ms and now()-started>=(P.playback and 4000 or 10000)))or
+      (not started and now()-(P.diagnostics.started or now())>=(P.playback and 4000 or 10000))
+    if P.busy and not P.waiting_auth and expired then
       P.diagnostics.retryable=true
       local finish=P.finish;net.cancel();if finish then finish(nil,'QQ音乐请求超时，请重试')end end
   end

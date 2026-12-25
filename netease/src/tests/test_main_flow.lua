@@ -7,7 +7,7 @@ local audio={effects=function()return true end,volume=function()end,baseline=fun
 local net={poll=function()end,state=function()return {}end,cancel=function()end}
 local player={status='idle',position=0,stats={buffer_bytes=300000,psram_free=2000000},plays=0}
 function player.stop()player.status='idle';return true end
-function player.play(url)player.status='playing';player.plays=player.plays+1 end
+function player.play(url)player.starting=nil;player.status='playing';player.plays=player.plays+1 end
 function player.pause()player.status=player.status=='paused'and 'playing'or 'paused'end
 function player.poll()end
 function player.close()end
@@ -54,12 +54,12 @@ local replacements={
 dofile=function(path)
   local name=path:match('([^/]+)$')
   if replacements[name]then return replacements[name]end
-  return real_dofile((path:gsub('/sd/apps/netease',ROOT..'/package')))
+  return real_dofile((path:gsub('/sd/apps/music_copy',ROOT..'/package')))
 end
 require=function()return audio end
 sys={version=function()return '1.211'end,usage=function()return {heap_free=100000}end};sjson={};file={};http={};controller=nil
 key={on=function()end,off=function()end}
-app={set_home_exit=function()return true end,exiting=function()return false end}
+app={current=function()return {entry='/sd/apps/music_copy/main.lua'}end,set_home_exit=function()return true end,exiting=function()return false end}
 tmr={now=function()return clock end,ALARM_AUTO=1,ALARM_SINGLE=0,create=function()
   return {alarm=function(self,ms,mode,fn)timers[ms]=fn end,unregister=function()end}
 end}
@@ -92,6 +92,14 @@ assert(a.control({action='library',tab=2}))
 assert(a.play_generation==generation)
 pending({url='https://example/delayed.mp3'})
 assert(player.plays==plays+1)
+-- Account lookups can fail transiently days after login.
+clock=3*86400000;player.status='idle';p.verify=true
+local good_account=p.account
+function p.account(done)done(nil,'network')end
+timers[100]()
+assert(a.uid=='1'and a.auth_state=='retry'and not requests.qr)
+p.account=good_account;clock=clock+2000;timers[100]()
+assert(a.uid=='1'and a.auth_state=='ready'and not p.verify and not requests.qr)
 assert(a.control({action='logout'}))
 assert(not session and a.uid==nil and a.account==nil and #a.model.queue==0 and a.model.page=='login')
 assert(not a.web_list.ready and not a.library_cache.state()[1].ready and requests.qr==1)

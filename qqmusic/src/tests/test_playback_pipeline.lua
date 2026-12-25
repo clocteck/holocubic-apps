@@ -68,12 +68,32 @@ assert(R.state().entries==3 and #R.order==3)
 local function safe(v)for _,x in pairs(v)do if type(x)=='table'then safe(x)elseif type(x)=='string'then assert(not x:find('https?://'))end end end
 safe(R.state());R.clear();assert(R.state().entries==0)
 
+-- Initial attempt, 500 ms pause, 800 ms pause, then one terminal error.
+p.diagnostics.retryable=true
+local failures=0;count=#calls
+R.get({id=99},function(item,e)assert(not item and e);failures=failures+1 end)
+for i,delay in ipairs({500,800})do
+  calls[#calls].done(nil,'network')
+  clock=clock+delay-1;R.poll();assert(#calls==count+i and failures==0)
+  clock=clock+1;R.poll();assert(#calls==count+i+1)
+end
+calls[#calls].done(nil,'network')
+clock=clock+1000;R.poll();assert(failures==1 and #calls==count+3 and not R.busy)
+
 local net=network()
 http={DELAYACK=99}
 local state={error=0,status=1,source_rate=44100,written_bytes=0,buffer_free=100000}
 local audio={close=function()return true end,open=function()state.written_bytes=0;return true end,
   state=function()return state end,feed=function(s)return #s end,eos=function()end,pause=function()end}
 local P=dofile(ROOT..'/package/player.lua').new(audio,net,now)
+P.play('https://example.invalid/test')
+for i,delay in ipairs({500,800})do
+  net.last.callbacks.error()
+  clock=clock+delay-1;P.poll();assert(P.attempt==i and P.retry_at)
+  clock=clock+1;P.poll();assert(P.attempt==i+1 and not P.retry_at)
+end
+net.last.callbacks.error()
+clock=clock+1000;P.poll();assert(P.status=='error'and #net.requests==3 and not P.retry_at)
 P.play({urls={'https://first.example/','https://second.example/'}})
 c=net.last;c.started_at=clock;c.callbacks.start();c.callbacks.headers(503,{})
 assert(P.retry_at and P.status=='buffering')
@@ -86,7 +106,47 @@ P.play('https://one.example/')
 c=net.last;c.started_at=clock;c.callbacks.start();c.callbacks.headers(403,{})
 assert(P.status=='error'and P.error_kind=='cdn_auth'and not P.retry_at)
 P.play('https://one.example/')
-clock=clock+9000;P.poll();assert(P.status~='error','queue time became first-byte timeout')
+clock=clock+3900;P.poll();assert(not P.retry_at and P.status~='error','queue time became first-byte timeout')
 c=net.last;c.started_at=clock;c.callbacks.start()
-clock=clock+7001;P.poll();assert(P.retry_at,'missing first byte must retry finitely')
+clock=clock+4000;P.poll();assert(P.retry_at,'missing first byte must retry finitely')
 P.stop();clock=clock+1000;P.poll();assert(P.status=='idle')
+
+-- A manual skip promotes an in-flight prefetch; the earlier response still wins.
+R.clear();p.diagnostics.retryable=false;got=nil
+local before=#calls
+R.prefetch({id=20},{dt=180000},154);assert(#calls==before)
+R.prefetch({id=20},{dt=180000},155);assert(#calls==before+1)
+R.get({id=20},function(item)got=item end)
+assert(#calls==before+1 and R.foreground)
+calls[#calls].done({url='https://example.invalid/test'})
+assert(got and not R.busy)
+
+-- Slow trickles do not bypass the first-PCM deadline, including URL lookup.
+state.status=1;P.starting=clock;clock=clock+7500
+P.play('https://example.invalid/test')
+c=net.last;c.started_at=clock;c.callbacks.start();c.callbacks.headers(200,{})
+for i=1,4 do clock=clock+1000;c.callbacks.data(200,'x');P.poll();assert(P.status=='buffering')end
+clock=clock+500;P.poll()
+assert(P.error_kind=='startup_timeout' and P.metrics.startup_ms==12000 and not P.retry_at)
+P.stop();P.starting=clock;clock=clock+12000;P.poll()
+assert(P.error_kind=='startup_timeout' and P.status=='error')
+P.play('https://example.invalid/paused')
+c=net.last;c.started_at=clock;c.callbacks.start();P.pause();clock=clock+15000;P.poll()
+assert(P.status=='paused');P.pause();clock=clock+100;P.poll()
+assert(P.status=='buffering');P.stop()
+-- Deadline during a CDN retry delay must not reopen the decoder.
+P.starting=clock;clock=clock+11700;P.play('https://example.invalid/test')
+c=net.last;c.started_at=clock;c.callbacks.start();c.callbacks.headers(503,{})
+assert(P.retry_at);clock=clock+300;P.poll()
+clock=clock+500;P.poll()
+assert(P.error_kind=='startup_timeout' and P.status=='error' and not P.retry_at and net.last==c)
+c.callbacks.data(200,'stale');assert(P.status=='error')
+P.stop()
+-- A malformed response should return a normal failure and release the URL slot.
+local bad=dofile(ROOT..'/package/url_cache.lua').new(urgent,now,function(song,cb)get(urgent,cb)end)
+local failed=false
+bad.get({id=2},function(v,e)failed=not v and e~=nil end)
+doc=Provider.song and {code=0,req_0={code=0,data={midurlinfo=123}}}or {code=200,data=123}
+c=urlnet.last;c.started_at=clock;c.callbacks.start();c.callbacks.headers(200,{})
+c.callbacks.data(200,'{}');c.callbacks.complete(200,false);bad.poll()
+assert(failed and not bad.busy)

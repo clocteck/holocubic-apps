@@ -1,5 +1,5 @@
 -- QQ authorization QR protocol; do not evaluate returned ptuiCB JavaScript.
-local Q=dofile('/sd/apps/qqmusic/provider.lua')
+local Q=dofile(assert(app.current().entry:match('^(.*/)'))..'provider.lua')
 local M={}
 -- Build milliseconds as text: the device uses 32-bit Lua integers/floats.
 -- Multiplying epoch seconds by 1000 would overflow/lose precision.
