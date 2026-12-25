@@ -78,10 +78,10 @@ class AppTests(unittest.TestCase):
         self.assertEqual(struct.unpack('<iiHHI',bmp[18:34]),(96,-96,1,16,3))
         html=(ROOT/'package/info.html').read_text(encoding='utf-8')
         self.assertIn('href="/main"',html)
-        self.assertIn('v1.0.4',html)
-        self.assertIn('改成 7 段 EQ，修复部分 Bug，优化音质。',html)
-        self.assertIn('version = 1.0.4',(ROOT/'package/app.info').read_text(encoding='utf-8'))
-        self.assertIn('"1.0.4"',(ROOT/'src/main/ncm_music.c').read_text(encoding='utf-8'))
+        self.assertIn('v1.0.5',html)
+        self.assertIn('升级为 9 段 EQ，优化低音和人声表现。改善弱网加载，支持断流后自动续传。',html)
+        self.assertIn('version = 1.0.5',(ROOT/'package/app.info').read_text(encoding='utf-8'))
+        self.assertIn('"1.0.5"',(ROOT/'src/main/ncm_music.c').read_text(encoding='utf-8'))
         self.assertNotIn('每日推荐',html)
         icon=re.search(r'src="data:image/png;base64,([^"]+)"',html)
         self.assertIsNotNone(icon)
@@ -246,7 +246,7 @@ class AppTests(unittest.TestCase):
         self.h.run('''http={DELAYACK=1};local closed=0
           local audio={state=function()return {internal_peak_delta=80000,buffer_free=100000,error=0,status=2,source_rate=44100,written_bytes=88200}end,
             close=function()closed=closed+1;return true end}
-          local n={poll=function()end,cancel=function()end};local p=dofile('player.lua').new(audio,n,function()return 0 end)
+          local n={poll=function()end,cancel=function()end};local p=dofile('player.lua').new(audio,n,function()return 0 end,dofile('playback.lua'))
           p.status='playing';p.poll();assert(p.status=='playing'and closed==0)
         ''')
     def test_catalog_memory_and_disk(self):

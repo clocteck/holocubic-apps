@@ -44,6 +44,7 @@ typedef struct {
 
   char format[8];
   ncm_dsp dsp;
+  ncm_output limiter;
   ncm_effects effects;
   ncm_effects pending_effects;
   volatile uint32_t effects_pending; /* 0 idle, 1 Lua writing, 2 ready */
@@ -61,7 +62,7 @@ static const module_manifest_t manifest = {MODULE_MANIFEST_MAGIC,
                                            MODULE_SDK_VERSION,
                                            sizeof(module_manifest_t),
                                            "qq_music",
-                                           "1.0.4",
+                                           "1.0.5",
                                            "QQ Music PSRAM MP3 decoder",
                                            0,
                                            MODULE_BOOTSTRAP_ABI_VERSION};
@@ -267,8 +268,12 @@ static bool process_pcm(Music *r, uint32_t bytes) {
     for (uint32_t c=0; c<r->source_channels; ++c)
       x += read_sample(r->output + pos + c * (r->source_bits / 8), r->source_bits);
     float sample=(float)x * normalization;
-    sample=ncm_dsp_sample(&r->dsp,sample);
-    r->pcm[count++] = ncm_output_sample(sample,volume,&r->dsp.clipped);
+    float virtual_bass;
+    float main=ncm_dsp_sample(&r->dsp,sample,&virtual_bass);
+    bool ready=r->limiter.ready==3;
+    int16_t out=ncm_output_sample(&r->limiter,main,virtual_bass,volume);
+    if(!ready)continue;
+    r->pcm[count++]=out;
     if (count == PCM) {
       r->busy_us+=r->host.time.micros()-started;
       if (!flush(r,count)) return false;
@@ -305,6 +310,16 @@ static void worker(void *p) {
       continue;
     }
     if (!r->queued && r->eos) {
+      if(r->i2s){
+        /* No silent prefix. Flush exactly the pending samples before EOF. */
+        unsigned count=0;
+        for(unsigned i=0;i<NCM_OUTPUT_DELAY;i++){
+          bool ready=r->limiter.ready==3;
+          int16_t out=ncm_output_sample(&r->limiter,0,0,0);
+          if(ready)r->pcm[count++]=out;
+        }
+        if(count && !flush(r,count))break;
+      }
       r->status = 4;
       break;
     }
@@ -349,7 +364,10 @@ static void worker(void *p) {
         break;
       }
       if (r->source_rate && info.sample_rate != r->source_rate) { r->error = 9; break; }
-      if(!r->source_rate) ncm_dsp_configure(&r->dsp,&r->effects,info.sample_rate);
+      if(!r->source_rate){
+        ncm_dsp_configure(&r->dsp,&r->effects,info.sample_rate);
+        ncm_output_init(&r->limiter,info.sample_rate);
+      }
       r->source_rate = info.sample_rate;
       r->source_channels = info.channel;
       r->source_bits = info.bits_per_sample;
@@ -442,6 +460,7 @@ static int open_l(lua_State *L) {
       r->decoded_frames = r->written_bytes = r->rejected_bytes =
           r->underflows = r->source_rate = 0;
   r->busy_us = 0;
+  r->status = 1;
   r->start_ms = H->time.millis();
   strcpy(r->format, name);
   esp_audio_simple_dec_cfg_t c = {.dec_type = type};
@@ -507,8 +526,21 @@ static int state_l(lua_State *L) {
   num(L, "source_bits", r->source_bits);
   num(L, "output_rate", r->source_rate);
   num(L, "paused", r->paused);
-  num(L, "clipped_samples", r->dsp.clipped);
-  num(L, "limited_samples", r->dsp.limited);
+  if(r->source_rate){
+    const ncm_output *o=&r->limiter;
+    num(L, "clipped_samples", o->clipped);
+    num(L, "limited_samples", o->limited);
+    num(L, "bass_limited_samples", o->bass_limited);
+    num(L, "power_seconds", o->seconds);
+    num(L, "est_mw", o->mean_mw);
+    num(L, "est_max100_mw", o->max100_mw);
+    num(L, "est_p95_mw", o->p95_mw);
+    num(L, "est_max10_mw", o->max10_mw);
+    num(L, "in_peak_pct", o->in_peak_pct);
+    num(L, "out_peak_pct", o->out_peak_pct);
+    num(L, "mid_min_permille", o->mid_permille);
+    num(L, "bass_min_permille", o->bass_permille);
+  }
   num(L, "bitrate", r->bitrate);
   num(L, "internal_free", H->heap.free_size(INTERNAL));
   num(L, "internal_peak_delta", r->baseline_internal - r->min_internal);
@@ -539,7 +571,7 @@ static int effects_l(lua_State *L) {
   ncm_effects s={0};
   for(int i=0;i<NCM_EQ_BANDS;i++) {
     s.gain10[i]=(int)H->lua.checkinteger(L,i+1);
-    if(s.gain10[i]<-60||s.gain10[i]>(i<2?80:60))return fail(L,"EQ gain out of range");
+    if(s.gain10[i]<-60||s.gain10[i]>(i==0?120:i==1?100:60))return fail(L,"EQ gain out of range");
   }
   int arg=NCM_EQ_BANDS+1;
   s.hpf_hz=(int)H->lua.checkinteger(L,arg++);
@@ -639,7 +671,7 @@ EXPORT int32_t module_create_v2(module_host_resolve_v2_fn resolve, void *ctx,
   r->output = malloc(r->output_cap);
   r->pcm = malloc(PCM * 2);
   r->gain = 25;
-  r->effects=(ncm_effects){{70,80,-20,-37,-30,-13,2},180,1,250,3500,50,180,180,600};
+  r->effects=(ncm_effects){{105,100,15,-20,-54,-48,-24,-36,-39},180,1,240,3700,80,200,180,620};
   if (!r->ring || !r->input || !r->output || !r->pcm) {
     free(r->ring);
     free(r->input);

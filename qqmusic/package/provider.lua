@@ -79,8 +79,8 @@ function M.new(native,net,json,storage,now,owner)
     P.diagnostics={phase='request',operation=options.operation or 'api',started=now(),retryable=false}
     local headers={['Accept-Encoding']='identity',['User-Agent']='Mozilla/5.0',Referer='https://y.qq.com/'}
     for k,v in pairs(options.headers or {})do headers[k]=v end
-    P.network_timeout=P.playback and 6000 or (options.timeout or 12000)+8000
-    local c=net.create(url,{method=options.method or 'GET',body=options.body,async=true,timeout=P.playback and 4000 or options.timeout or 12000,
+    P.network_timeout=P.playback_wait and P.playback_wait+2000 or (options.timeout or 12000)+8000
+    local c=net.create(url,{method=options.method or 'GET',body=options.body,async=true,timeout=P.playback_wait or options.timeout or 12000,
       bufsz=4096,max_redirects=0,headers=headers})
     P.connection=c
     local chunks,bytes,status,response_headers={},0,0,{}
@@ -289,8 +289,8 @@ function M.new(native,net,json,storage,now,owner)
   function P.poll()
     local c=P.connection;local started=c and c.started_at
     local expired=started and (now()-started>=(P.network_timeout or 20000)or
-      (not P.diagnostics.first_byte_ms and now()-started>=(P.playback and 4000 or 10000)))or
-      (not started and now()-(P.diagnostics.started or now())>=(P.playback and 4000 or 10000))
+      (not P.diagnostics.first_byte_ms and now()-started>=(P.playback_wait or 10000)))or
+      (not started and now()-(P.diagnostics.started or now())>=(P.playback_wait or 10000))
     if P.busy and not P.waiting_auth and expired then
       P.diagnostics.retryable=true
       local finish=P.finish;net.cancel();if finish then finish(nil,'QQ音乐请求超时，请重试')end end

@@ -1,4 +1,8 @@
 local M={modes={sequence=true,random=true,single=true}}
+-- Foreground only. Fast recovery first, then leave time for Wi-Fi to return.
+M.retry_delay={500,800,2000,5000,10000}
+M.startup_ms=60000
+function M.first_byte_ms(attempt)return attempt<=3 and 4000 or 8000 end
 function M.next_index(index,count,mode,automatic,random)
   if count<1 then return 1 end
   if automatic and mode=='single'then return index end

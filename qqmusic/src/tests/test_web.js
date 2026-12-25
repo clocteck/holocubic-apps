@@ -2,6 +2,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert'),path=require('path');
 class Element{
  constructor(tag='div'){this.tag=tag;this.children=[];this.listeners={};this.dataset={};this.hidden=false;this.scrollTop=0;this.value=0;this.attributes={};this.className='';this.textContent='';this.style={};this.classes=new Set();this.classList={toggle:(c,on)=>{if(on)this.classes.add(c);else this.classes.delete(c);}};}
+ set id(id){this._id=id;elements[id]=this;}get id(){return this._id;}
  append(...c){this.children.push(...c);} replaceChildren(...c){this.children=c;} addEventListener(k,v){this.listeners[k]=v;}
  setAttribute(k,v){this.attributes[k]=v;}getAttribute(k){return this.attributes[k]||null;}removeAttribute(k){delete this.attributes[k];}
  querySelectorAll(q){return q==='.row'?this.children.filter(c=>c.className?.startsWith('row')):[];}
@@ -34,4 +35,8 @@ assert(elements['list-title'].textContent.includes('本机'));
 sandbox.fixture={...base,page:'login',login_mode:'wx',login_status:'waiting',login_revision:4};vm.runInContext('render(fixture)',sandbox);
 assert(elements['qr-instruction'].textContent.includes('微信'));assert(elements.confirm.textContent.includes('跳过'));
 assert.strictEqual(elements['qr-panel'].hidden,false);
+elements['preset-3525'].listeners.click();
+assert.deepStrictEqual(Array.from({length:9},(_,i)=>Number(elements['eq'+i].value)),[10.5,10,1.5,-2,-5.4,-4.8,-2.4,-3.6,-3.9]);
+for(const [id,value] of Object.entries({hpf_hz:180,vbass_mix:.24,vbass_drive:3.7,vbass_low_hpf:80,
+    vbass_low_lpf:200,vbass_out_hpf:180,vbass_out_lpf:620})) assert.strictEqual(Number(elements[id].value),value);
 console.log('Web regression checks passed: list retention, scroll, login transition, account, guest columns, QR mode.');

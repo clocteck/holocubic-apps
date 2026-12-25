@@ -2,7 +2,7 @@ local original=dofile
 local clock,timers,pending=0,{},{}
 local audio={baseline=function()end,effects=function()return true end,volume=function()end}
 local player={status='idle',position=0,stats={buffer_bytes=300000,psram_free=3000000},plays=0}
-function player.stop()player.status='idle';return true end
+function player.stop()player.position=0;player.status='idle';return true end
 function player.play(item)player.starting=nil;player.status='playing';player.plays=player.plays+1 end
 function player.pause()end
 function player.poll()end
@@ -87,5 +87,15 @@ for i=1,50 do clock=clock+100;timers[100]()end
 assert(#a.model.queue==40)
 player.status='ended';timers[100]()
 assert(a.song.id=='121'and a.model.index==21)
+pending[#pending]({url='https://example.invalid/current',expi=60})
+assert(a.control({action='play_mode',mode='single'}))
+local before=#pending
+clock=clock+145000;player.position=145
+for i=1,5 do clock=clock+100;timers[100]()end
+assert(#pending==before+1,'single repeat should prefetch the current song')
+pending[#pending]({url='https://example.invalid/refreshed',expi=60})
+clock=clock+35000;player.status='ended';timers[100]()
+assert(a.model.index==21 and #pending==before+1 and player.status=='playing',
+       'single repeat should reuse the refreshed address')
 a.stop();assert(not a.alive)
 dofile=original

@@ -1,13 +1,15 @@
 local M={}
--- Only migrate saved settings. Live control requests must send seven bands.
+-- Only migrate saved settings. Two new bands are neutral when migrating user presets.
 function M.load(defaults,config)
   local g=config.eq_db
   if type(g)=='table'and #g==5 then
     if g[1]==6 and g[2]==3.6 and g[3]==-1.4 and g[4]==-1 and g[5]==0.5 then
       config.eq_db=defaults.eq_db
     else
-      config.eq_db={g[1],g[2],0,g[3],0,g[4],g[5]}
+      config.eq_db={g[1],g[2],0,0,g[3],0,g[4],0,g[5]}
     end
+  elseif type(g)=='table'and #g==7 then
+    config.eq_db={g[1],g[2],g[3],0,g[4],g[5],g[6],0,g[7]}
   end
   return M.validate(defaults,config)
 end
@@ -30,10 +32,10 @@ function M.validate(base,patch)
   for _,k in ipairs({'volume','hpf_hz','vbass_low_hpf','vbass_low_lpf','vbass_out_hpf','vbass_out_lpf'})do c[k]=math.floor(c[k])end
   if patch.vbass~=nil then if type(patch.vbass)~='boolean'then return nil,'低音开关无效'end;c.vbass=patch.vbass end
   if patch.eq_db~=nil then
-    if type(patch.eq_db)~='table'or #patch.eq_db~=7 then return nil,'需要七段 EQ'end
+    if type(patch.eq_db)~='table'or #patch.eq_db~=9 then return nil,'需要九段 EQ'end
     c.eq_db={}
-    for i=1,7 do
-      local n,max_db=patch.eq_db[i],i<=2 and 8 or 6
+    for i=1,9 do
+      local n,max_db=patch.eq_db[i],i==1 and 12 or i==2 and 10 or 6
       if type(n)~='number'or n~=n or n< -6 or n>max_db then return nil,'EQ 范围为 -6 到 +'..max_db..' dB'end
       c.eq_db[i]=math.floor(n*10+0.5)/10
     end
@@ -43,7 +45,7 @@ function M.validate(base,patch)
 end
 function M.apply(audio,c)
   local function gain(i)return math.floor(c.eq_db[i]*10+0.5)end
-  local ok,e=audio.effects(gain(1),gain(2),gain(3),gain(4),gain(5),gain(6),gain(7),c.hpf_hz,c.vbass,
+  local ok,e=audio.effects(gain(1),gain(2),gain(3),gain(4),gain(5),gain(6),gain(7),gain(8),gain(9),c.hpf_hz,c.vbass,
     math.floor(c.vbass_mix*1000+0.5),math.floor(c.vbass_drive*1000+0.5),
     c.vbass_low_hpf,c.vbass_low_lpf,c.vbass_out_hpf,c.vbass_out_lpf)
   if ok then audio.volume(c.volume)end

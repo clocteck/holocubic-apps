@@ -37,8 +37,11 @@ function M.lyrics(lines,position,status)
 end
 local phases={queued='等待连接…',connecting='连接音频服务器…',buffering='缓冲音频…',retrying='重试连接…'}
 function M.startup(player)
+  if player.outage and player.status=='buffering'then return '网络较慢，正在重连…'end
   if player.starting and not player.paused then
-    return phases[player.metrics and player.metrics.phase]or '获取播放地址…'
+    local phase=player.metrics and player.metrics.phase
+    if player.retried and phase~='buffering'then return '网络较慢，正在重连…'end
+    return phases[phase]or '获取播放地址…'
   end
 end
 function M.cover(S,A)

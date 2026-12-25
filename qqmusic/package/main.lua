@@ -16,13 +16,14 @@ local function boot()
   local urlNet,metaNet=T.new(http,now),T.new(http,now)
   local urlProvider,metaProvider=provider.fork(urlNet),provider.fork(metaNet)
   A.url_provider=urlProvider;A.meta_provider=metaProvider
-  local resolver=dofile(DIR..'/url_cache.lua').new(urlProvider,now,function(song,done)urlProvider.url(song,done)end)
+  local Playback=dofile(DIR..'/playback.lua')
+  local resolver=dofile(DIR..'/url_cache.lua').new(urlProvider,now,function(song,done)urlProvider.url(song,done)end,Playback)
   A.resolver=resolver
   local login=dofile(DIR..'/login.lua').new(provider,now);A.login=login
-  local player=dofile(DIR..'/player.lua').new(A.audio,streamNet,now);A.player=player
+  local player=dofile(DIR..'/player.lua').new(A.audio,streamNet,now,Playback);A.player=player
+  player.refresh_url=function(done)resolver.get(A.song,done,true)end
   local lyricLoader=dofile(DIR..'/lyrics.lua').new(metaProvider,now);A.lyric_loader=lyricLoader
   local View=dofile(DIR..'/ui_view.lua');local Library=dofile(DIR..'/library.lua')
-  local Playback=dofile(DIR..'/playback.lua')
   local Covers=dofile(DIR..'/covers.lua')
   A.covers=Covers.new(metaNet,metaProvider,player,now,dofile(DIR..'/cover_disk.lua').new(file,Covers.image_size,nil,Covers.identity))
   local Effects=dofile(DIR..'/effects.lua');local defaults=dofile(DIR..'/settings.lua')
@@ -239,12 +240,12 @@ local function boot()
   timer(100,function()
     if not A.alive then return end
     if app.exiting()then A.stop();return end
-    provider.poll();metaProvider.poll();resolver.poll();player.poll();if S.page=='login'then login.poll()end
+    provider.poll();metaProvider.poll();resolver.poll();player.poll(resolver.retried);if S.page=='login'then login.poll()end
     if A.settings_save_at and now()>=A.settings_save_at then
       A.settings_save_at=nil;local saved,e=store.save('settings',config);if not saved then failure(e)end end
     if player.status=='error'then
       A.error=player.error
-      if player.error_kind=='startup_timeout'then
+      if player.error_kind=='startup_timeout'or player.error_kind=='resume_timeout'then
         A.play_generation=A.play_generation+1
         resolver.cancel();player.error_kind=nil;A.message=''
       end
@@ -281,8 +282,9 @@ local function boot()
       and (player.status~='playing'or (player.stats.buffer_bytes or 0)>=196608)
     renewal.poll(available and A.uid)
     available=available and renewal.state~='renewing'
-    if available and player.status=='playing'and config.play_mode=='sequence'and #S.queue>0 then
-      resolver.prefetch(S.queue[S.index%#S.queue+1],A.song,player.position);available=not resolver.busy
+    if available and player.status=='playing'and config.play_mode~='random'and #S.queue>0 then
+      local next_index=Playback.next_index(S.index,#S.queue,config.play_mode,true)
+      resolver.prefetch(S.queue[next_index],A.song,player.position);available=not resolver.busy
     end
     if available and account_active then account_stage=account_active;account_active=nil end
     if available and account_stage and A.uid then
