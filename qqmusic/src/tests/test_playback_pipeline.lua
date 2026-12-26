@@ -222,6 +222,10 @@ state.power_seconds=1;state.est_mw=268;state.est_max100_mw=733
 state.est_p95_mw=560;state.est_max10_mw=950;state.in_peak_pct=117;state.out_peak_permille=995;state.transients=3
 state.mid_min_permille=1000;state.bass_min_permille=758;state.clipped_samples=0
 P.poll();P.poll()
+assert(#log==0 and P.stats.est_mw==268 and P.stats.transients==3)
+P.log_audio=true
+P.poll();P.poll()
+P.log_audio=false
 print=original_print
 assert(#log==1 and log[1]=='[QQ-Audio] HT517 est_1s=268mW p95_10ms=560mW max_10ms=950mW max_100ms=733mW peak_in=117%FS peak_out=99.5%FS bass_cut=24% mid_cut=0% clip_total=0 beats_total=3')
 state.power_seconds=0

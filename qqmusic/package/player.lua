@@ -1,6 +1,6 @@
 local M={}
 function M.new(audio,net,now,policy)
-  local P={generation=0,status='idle',error='',paused=false,alive=true,bytes=0,metrics={}}
+  local P={generation=0,status='idle',error='',paused=false,alive=true,bytes=0,metrics={},log_audio=false}
   local function disconnect()
     P.generation=P.generation+1;net.cancel();P.pending=nil;P.connection=nil
   end
@@ -191,7 +191,7 @@ function M.new(audio,net,now,policy)
       P.pending=nil;P.last_data=now();if P.connection then P.connection:ack()end
     end
     if P.status=='idle'or P.status=='error'then return end
-    if (st.power_seconds or 0)>(P.power_second or 0) then
+    if P.log_audio and (st.power_seconds or 0)>(P.power_second or 0) then
       P.power_second=st.power_seconds
       print(string.format('[QQ-Audio] HT517 est_1s=%dmW p95_10ms=%dmW max_10ms=%dmW max_100ms=%dmW peak_in=%d%%FS peak_out=%d.%d%%FS bass_cut=%d%% mid_cut=%d%% clip_total=%d beats_total=%d',
         st.est_mw,st.est_p95_mw,st.est_max10_mw,st.est_max100_mw,st.in_peak_pct,
