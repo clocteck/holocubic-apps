@@ -62,7 +62,7 @@ static const module_manifest_t manifest = {MODULE_MANIFEST_MAGIC,
                                            MODULE_SDK_VERSION,
                                            sizeof(module_manifest_t),
                                            "qq_music",
-                                           "1.0.5",
+                                           "1.0.6",
                                            "QQ Music PSRAM MP3 decoder",
                                            0,
                                            MODULE_BOOTSTRAP_ABI_VERSION};
@@ -537,7 +537,9 @@ static int state_l(lua_State *L) {
     num(L, "est_p95_mw", o->p95_mw);
     num(L, "est_max10_mw", o->max10_mw);
     num(L, "in_peak_pct", o->in_peak_pct);
-    num(L, "out_peak_pct", o->out_peak_pct);
+    num(L, "out_peak_pct", (o->out_peak_permille+5)/10);
+    num(L, "out_peak_permille", o->out_peak_permille);
+    num(L, "transients", o->transients);
     num(L, "mid_min_permille", o->mid_permille);
     num(L, "bass_min_permille", o->bass_permille);
   }

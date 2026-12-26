@@ -59,11 +59,11 @@ class DSPTests(unittest.TestCase):
     def run_dsp(self,x,s,rate=44100,volume=25):
         x=np.ascontiguousarray(x,dtype=np.float32)
         out=np.zeros_like(x)
-        stats=(C.c_uint32*10)()
+        stats=(C.c_uint32*11)()
         self.dll.process(x,out,len(x),rate,C.byref(s),volume,stats)
         self.assertTrue(np.isfinite(out).all())
         self.assertEqual(stats[0],0,'hard-clip guard must not be needed')
-        self.assertLessEqual(float(np.max(np.abs(out))),.98)
+        self.assertLessEqual(float(np.max(np.abs(out))),.995001)
         self.stats=stats
         return out,stats[1]+stats[2]
 
@@ -134,6 +134,48 @@ class DSPTests(unittest.TestCase):
             for freq in (315,565):
                 self.assertLess(amplitude(out,rate,freq),.1*harmonic)
 
+    def test_split_bass_intermodulation(self):
+        # Separate the two tones before rectification. Neither tone on its
+        # own has a 270 Hz harmonic. Keep the wanted second harmonics.
+        for rate in (32000,44100,48000):
+            x=tone(rate,105,.24)+tone(rate,165,.24)
+            y,_=self.run_dsp(x,settings(),rate,100)
+            self.assertGreater(amplitude(y,rate,210),.06)
+            self.assertGreater(amplitude(y,rate,330),.07)
+            self.assertLess(amplitude(y,rate,270),.55*amplitude(y,rate,330))
+
+    def test_low_onset_and_release(self):
+        fx=settings(False)
+        fx.gain10=(C.c_int*9)();fx.hpf_hz=0
+        for rate in (32000,44100,48000):
+            x=tone(rate,240,.1,1)
+            x[:rate//5]=0
+            y,_=self.run_dsp(x,fx,rate,80)
+            self.assertEqual(self.stats[10],1,'held note must not repeatedly trigger')
+            def gain_db(a,b):
+                span=slice(round(rate*(.2+a)),round(rate*(.2+b)))
+                return 10*math.log10(np.mean(y[span]**2)/np.mean(x[span]**2)/(6.5*.86)**2)
+            self.assertGreater(gain_db(.005,.015),1.2)
+            self.assertLess(gain_db(.040,.060),-1.2)
+            self.assertAlmostEqual(gain_db(.15,.17),0,delta=.01)
+            voice=tone(rate,1250,.1,1);voice[:rate//5]=0
+            y,_=self.run_dsp(voice,fx,rate,80)
+            self.assertEqual(self.stats[10],0)
+            np.testing.assert_allclose(y,voice*(6.5*.86),atol=1.1/32767)
+
+    def test_full_volume_ceiling_and_device_tuning(self):
+        fx=Effects((C.c_int*9)(120,100,15,-20,-45,-36,-21,-28,-36),180,1,250,4000,80,200,180,620)
+        flat=settings(False)
+        flat.gain10=(C.c_int*9)();flat.hpf_hz=0
+        for rate in (32000,44100,48000):
+            for volume in (80,100):
+                # The device EQ attenuates 3.6 kHz. Drive the mid limiter
+                # with flat EQ and the bass limiter with the device EQ.
+                for freq,profile in ((240,fx),(3600,flat)):
+                    y,_=self.run_dsp(tone(rate,freq,.97,1),profile,rate,volume)
+                    self.assertEqual(self.stats[9],995)
+                    self.assertAlmostEqual(float(np.max(abs(y))),.995,delta=1.1/32767)
+
     def test_bass_extension(self):
         fx=Effects((C.c_int*9)(120,100,0,0,-37,-38,-25,0,-8),160,1,250,4000,45,180,180,550)
         for rate in (32000,44100,48000):
@@ -196,10 +238,10 @@ class DSPTests(unittest.TestCase):
             self.assertAlmostEqual(self.stats[7],mw[99],delta=1)
             self.assertGreater(self.stats[7],8*self.stats[6])
             self.assertAlmostEqual(self.stats[8],78,delta=1)
-            self.assertAlmostEqual(self.stats[9],78,delta=1)
+            self.assertAlmostEqual(self.stats[9],780,delta=3)
         self.run_dsp(tone(rate,220,.7),settings(),rate,100)
         self.assertGreater(self.stats[8],100)
-        self.assertLessEqual(self.stats[9],98)
+        self.assertLessEqual(self.stats[9],995)
 
     def test_volume_curve_and_bass_recovery(self):
         fx=settings(False)
@@ -217,7 +259,7 @@ class DSPTests(unittest.TestCase):
         self.assertGreater(self.stats[8],100)
         self.assertGreater(self.stats[2],0)
         self.assertEqual(self.stats[1],0)
-        self.assertLessEqual(self.stats[9],98)
+        self.assertLessEqual(self.stats[9],995)
 
     def test_gain_silence_and_endpoints(self):
         fx=settings(False)

@@ -8,6 +8,7 @@ typedef struct {
 } ncm_effects;
 typedef struct {
   ncm_biquad eq[NCM_EQ_BANDS], hpf, extract_hp, extract_lp, extract_lp2, output_hp, output_lp;
+  ncm_biquad split_lp[4], split_hp[4];
   ncm_effects settings;
   float headroom, bass_headroom, mix, drive, bass_scale;
   uint32_t rate;

@@ -26,13 +26,14 @@ typedef struct {
   ncm_biquad highpass;
   unsigned write_block,position,ready;
   float mid_start,mid_end,bass_start,bass_end,release,bass_release;
-  uint32_t clipped,limited,bass_limited;
+  uint32_t clipped,limited,bass_limited,transients;
+  float fast,slow,fast_k,slow_k,age_ms,sample_ms,attack_gain;
   /* Last complete second of mono PCM. */
   uint32_t rate,clock,count,slices,tenth_count,seconds;
   float energy,tenth_energy,second_energy,top_mw[6],peak100_mw;
   float mid_min,bass_min,in_peak,out_peak;
   uint32_t mean_mw,max100_mw,p95_mw,max10_mw;
-  uint32_t mid_permille,bass_permille,in_peak_pct,out_peak_pct;
+  uint32_t mid_permille,bass_permille,in_peak_pct,out_peak_permille;
 } ncm_output;
 void ncm_output_init(ncm_output *o,uint32_t rate);
 int16_t ncm_output_sample(ncm_output *o,float main,float virtual_bass,float volume);

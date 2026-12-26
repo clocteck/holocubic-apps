@@ -69,6 +69,14 @@ void ncm_dsp_configure(ncm_dsp *d,const ncm_effects *s,uint32_t rate) {
      * Attenuate vocal leakage and its intermodulation with the bass. */
     setup(&d->extract_lp,rate,s->high_hz,0,2,0.5411961f);
     setup(&d->extract_lp2,rate,s->high_hz,0,2,1.3065630f);
+    /* LR8: cascade two fourth-order Butterworth sections on each side.
+     * Default 80-200 Hz extraction splits at 130 Hz. Follow custom ranges. */
+    float split=s->low_hz+(s->high_hz-s->low_hz)*(5.0f/12.0f);
+    for(int i=0;i<4;i++){
+      float quality=(i&1)?1.3065630f:0.5411961f;
+      setup(&d->split_lp[i],rate,split,0,2,quality);
+      setup(&d->split_hp[i],rate,split,0,1,quality);
+    }
     setup(&d->output_hp,rate,s->out_low_hz,0,1,BUTTERWORTH_Q);
     setup(&d->output_lp,rate,s->out_high_hz,0,2,BUTTERWORTH_Q);
   }
@@ -86,13 +94,22 @@ void ncm_dsp_volume(ncm_dsp *d,uint32_t volume) {
     setup(&d->eq[0],d->rate,hz[0],db>0?db:0,0,q[0]);
   }
 }
+static inline float excite(float x){
+  x=clip(x,-1,1);
+  return fabsf(x)*1.2f+x*x*x*3.2f;
+}
 float ncm_dsp_sample(ncm_dsp *d,float x,float *virtual_bass){
   float bass=0;
   if(d->mix>0){
     float band=run(&d->extract_lp,run(&d->extract_hp,x*d->bass_headroom));
-    float low=clip(run(&d->extract_lp2,band)*d->drive,-1,1);
-    /* Rectification + cubic harmonics; no per-sample transcendentals. */
-    bass=run(&d->output_lp,run(&d->output_hp,fabsf(low)*1.2f+low*low*low*3.2f))*d->mix;
+    float lo=run(&d->extract_lp2,band),hi=lo;
+    for(int i=0;i<4;i++){
+      lo=run(&d->split_lp[i],lo);
+      hi=run(&d->split_hp[i],hi);
+    }
+    /* Excite separately so tones in different bands mix less. */
+    float harmonics=excite(lo*d->drive)+excite(hi*d->drive);
+    bass=run(&d->output_lp,run(&d->output_hp,harmonics))*d->mix;
   }
   float y=run(&d->hpf,x*d->headroom);
   for(int i=0;i<NCM_EQ_BANDS;i++)y=run(&d->eq[i],y);
@@ -100,7 +117,7 @@ float ncm_dsp_sample(ncm_dsp *d,float x,float *virtual_bass){
   return y;
 }
 
-#define CEILING 0.975f
+#define CEILING 0.995f
 static inline float smaller(float a,float b){return a<b?a:b;}
 
 void ncm_output_init(ncm_output *o,uint32_t rate){
@@ -110,7 +127,49 @@ void ncm_output_init(ncm_output *o,uint32_t rate){
   o->release=NCM_LIMIT_BLOCK/(0.080f*rate+NCM_LIMIT_BLOCK);
   o->bass_release=NCM_LIMIT_BLOCK/(0.045f*rate+NCM_LIMIT_BLOCK);
   o->rate=rate;
+  o->sample_ms=1000.0f/rate;
+  float block_ms=NCM_LIMIT_BLOCK*o->sample_ms;
+  o->fast_k=1-expf(-block_ms/3.0f);
+  o->slow_k=1-expf(-block_ms/50.0f);
+  o->age_ms=120;
   for(int i=0;i<4;i++)o->blocks[i].mid_target=o->blocks[i].bass_target=1;
+}
+
+/* Shape only the existing low branch, before computing its safe gain.
+ * A loud onset gets contrast from the shorter tail without extra boost. */
+static void shape_bass(ncm_output *o,ncm_output_block *b,const ncm_output_block *next,
+                       float low,float mid,float raw){
+  o->fast+=(low-o->fast)*o->fast_k;
+  o->slow+=(low-o->slow)*o->slow_k;
+  if(o->age_ms>=120 && raw>0.04f && o->fast>0.04f && o->fast>1.8f*o->slow && low>0.6f*mid){
+    o->age_ms=0;
+    o->attack_gain=0.1885f;
+    o->transients++;
+  }
+  if(o->age_ms>=120)return;
+  float start=o->attack_gain;
+  if(o->age_ms<15 && o->attack_gain>0){
+    /* The next block still holds the full mix. A quiet first sample must
+     * not cause a boost on a loud hit that peaks a few ms later. */
+    for(int i=0;i<NCM_LIMIT_BLOCK;i++)
+      if(fabsf(next->bass[i])>raw)raw=fabsf(next->bass[i]);
+    o->attack_gain=smaller(o->attack_gain,0.1885f*clip((0.95f-raw)/0.15f,0,1));
+  }
+  if(o->age_ms==0)start=o->attack_gain;
+  const float step=(o->attack_gain-start)/NCM_LIMIT_BLOCK;
+  const float cut=0.1586f; /* -1.5 dB */
+  for(int i=0;i<NCM_LIMIT_BLOCK;i++){
+    float ms=o->age_ms+i*o->sample_ms;
+    if(ms>=105)break;
+    float boost=start+i*step,delta;
+    if(ms<3)delta=boost*(ms/3);
+    else if(ms<15)delta=boost;
+    else if(ms<30)delta=boost-(boost+cut)*((ms-15)/15);
+    else if(ms<65)delta=-cut;
+    else delta=-cut*((105-ms)/40);
+    b->bass[i]*=1+delta;
+  }
+  o->age_ms+=NCM_LIMIT_BLOCK*o->sample_ms;
 }
 
 static void prepare(ncm_output *o){
@@ -125,13 +184,16 @@ static void prepare(ncm_output *o){
   ncm_biquad reverse=o->highpass;
   reverse.z1=reverse.z2=0;
   for(int i=NCM_LIMIT_BLOCK-1;i>=0;i--)run(&reverse,next->mid[i]);
-  float peak=0;
+  float peak=0,low_peak=0,raw_peak=0;
   for(int i=NCM_LIMIT_BLOCK-1;i>=0;i--){
     float mid=run(&reverse,b->mid[i]);
     b->mid[i]=mid;
+    if(fabsf(b->bass[i])>raw_peak)raw_peak=fabsf(b->bass[i]);
     b->bass[i]-=mid;
+    if(fabsf(b->bass[i])>low_peak)low_peak=fabsf(b->bass[i]);
     if(fabsf(mid)>peak)peak=fabsf(mid);
   }
+  shape_bass(o,b,next,low_peak,peak,raw_peak);
   /* Only a mid/high overload can attenuate the vocal band. Give the
    * bass whatever peak margin is left, without relying on cancellation. */
   float mg=peak>CEILING?CEILING/peak:1;
@@ -186,7 +248,7 @@ static inline void meter(ncm_output *o,int16_t sample,float in,float mg,float bg
   o->p95_mw=(uint32_t)(o->top_mw[5]+0.5f);
   o->max10_mw=(uint32_t)(o->top_mw[0]+0.5f);
   o->in_peak_pct=(uint32_t)(100*o->in_peak+0.5f);
-  o->out_peak_pct=(uint32_t)(100*o->out_peak/32768+0.5f);
+  o->out_peak_permille=(uint32_t)(1000*o->out_peak/32768+0.5f);
   o->mid_permille=(uint32_t)(1000*o->mid_min+0.5f);
   o->bass_permille=(uint32_t)(1000*o->bass_min+0.5f);
   o->slices=0;o->second_energy=o->peak100_mw=o->in_peak=o->out_peak=0;
@@ -209,7 +271,7 @@ int16_t ncm_output_sample(ncm_output *o,float main,float virtual_bass,float volu
     float y=b->mid[p]*mg+b->bass[p]*bg;
     if(mg<0.9999f && fabsf(b->mid[p])>0.000001f)o->limited++;
     if(bg<0.9999f && fabsf(b->bass[p])>0.000001f)o->bass_limited++;
-    if(fabsf(y)>0.98f){y=clip(y,-0.98f,0.98f);o->clipped++;}
+    if(fabsf(y)>=1.0f){y=clip(y,-1.0f,1.0f);o->clipped++;}
     sample=(int16_t)(y*32767.0f);
     meter(o,sample,b->mid[p]+b->bass[p],mg,bg);
   }

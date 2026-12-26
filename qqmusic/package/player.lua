@@ -64,7 +64,7 @@ function M.new(audio,net,now,policy)
   local function start_attempt()
     P.retry_at=nil
     local offset=P.outage and P.bytes or 0
-    local headers={['Accept-Encoding']='identity',['User-Agent']='CubicMusic/1.0.5'}
+    local headers={['Accept-Encoding']='identity',['User-Agent']='CubicMusic/1.0.6'}
     if offset>0 then
       headers.Range='bytes='..offset..'-'
       P.metrics.node=P.metrics.node%#P.urls+1
@@ -193,9 +193,10 @@ function M.new(audio,net,now,policy)
     if P.status=='idle'or P.status=='error'then return end
     if (st.power_seconds or 0)>(P.power_second or 0) then
       P.power_second=st.power_seconds
-      print(string.format('[QQ-Audio] HT517 est_1s=%dmW p95_10ms=%dmW max_10ms=%dmW max_100ms=%dmW peak_in=%d%%FS peak_out=%d%%FS bass_cut=%d%% mid_cut=%d%% clip_total=%d',
-        st.est_mw,st.est_p95_mw,st.est_max10_mw,st.est_max100_mw,st.in_peak_pct,st.out_peak_pct,
-        (1005-st.bass_min_permille)//10,(1005-st.mid_min_permille)//10,st.clipped_samples))
+      print(string.format('[QQ-Audio] HT517 est_1s=%dmW p95_10ms=%dmW max_10ms=%dmW max_100ms=%dmW peak_in=%d%%FS peak_out=%d.%d%%FS bass_cut=%d%% mid_cut=%d%% clip_total=%d beats_total=%d',
+        st.est_mw,st.est_p95_mw,st.est_max10_mw,st.est_max100_mw,st.in_peak_pct,
+        st.out_peak_permille//10,st.out_peak_permille%10,
+        (1005-st.bass_min_permille)//10,(1005-st.mid_min_permille)//10,st.clipped_samples,st.transients))
     end
     if st.error~=0 then fail('解码/音频错误 '..tostring(st.error),false,'decoder');return end
     if (st.written_bytes or 0)>0 and not P.metrics.first_pcm_ms then
