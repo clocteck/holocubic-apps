@@ -19,8 +19,8 @@ def effective(v):
     return v+max(0,min((v-40)*.3,6,(100-v)*.3))
 
 def settings(bass=True):
-    return Effects((C.c_int*9)(105,100,15,-20,-54,-48,-24,-36,-39),180,int(bass),
-                   240,3700,80,200,180,620)
+    return Effects((C.c_int*9)(120,100,15,-20,-40,-37,-22,-32,-32),160,int(bass),
+                   250,4000,80,200,180,620)
 
 def compile_native():
     BUILD.mkdir(parents=True,exist_ok=True)
@@ -71,12 +71,12 @@ class DSPTests(unittest.TestCase):
         from lupa import LuaRuntime
         package=ROOT.parent/'package'
         doc=LuaRuntime().execute((package/'settings.lua').read_text(encoding='utf8'))
-        self.assertEqual([doc['eq_db'][i] for i in range(1,10)],[10.5,10,1.5,-2,-5.4,-4.8,-2.4,-3.6,-3.9])
-        for key,value in dict(hpf_hz=180,vbass=True,vbass_mix=.24,vbass_drive=3.7,
+        self.assertEqual([doc['eq_db'][i] for i in range(1,10)],[12,10,1.5,-2,-4,-3.7,-2.2,-3.2,-3.2])
+        for key,value in dict(hpf_hz=160,vbass=True,vbass_mix=.25,vbass_drive=4,
                               vbass_low_hpf=80,vbass_low_lpf=200,
                               vbass_out_hpf=180,vbass_out_lpf=620).items():
             self.assertEqual(doc[key],value)
-        self.assertIn('{{105,100,15,-20,-54,-48,-24,-36,-39},180,1,240,3700,80,200,180,620}',
+        self.assertIn('{{120,100,15,-20,-40,-37,-22,-32,-32},160,1,250,4000,80,200,180,620}',
                       (ROOT/'main/ncm_music.c').read_text(encoding='utf8'))
         self.assertIn('vbass_out_hpf:180,vbass_out_lpf:620',
                       (package/'control.html').read_text(encoding='utf8'))
@@ -164,7 +164,7 @@ class DSPTests(unittest.TestCase):
             np.testing.assert_allclose(y,voice*(6.5*.86),atol=1.1/32767)
 
     def test_full_volume_ceiling_and_device_tuning(self):
-        fx=Effects((C.c_int*9)(120,100,15,-20,-45,-36,-21,-28,-36),180,1,250,4000,80,200,180,620)
+        fx=settings()
         flat=settings(False)
         flat.gain10=(C.c_int*9)();flat.hpf_hz=0
         for rate in (32000,44100,48000):

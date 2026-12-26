@@ -673,7 +673,7 @@ EXPORT int32_t module_create_v2(module_host_resolve_v2_fn resolve, void *ctx,
   r->output = malloc(r->output_cap);
   r->pcm = malloc(PCM * 2);
   r->gain = 25;
-  r->effects=(ncm_effects){{105,100,15,-20,-54,-48,-24,-36,-39},180,1,240,3700,80,200,180,620};
+  r->effects=(ncm_effects){{120,100,15,-20,-40,-37,-22,-32,-32},160,1,250,4000,80,200,180,620};
   if (!r->ring || !r->input || !r->output || !r->pcm) {
     free(r->ring);
     free(r->input);

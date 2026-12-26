@@ -21,7 +21,7 @@ assert(defaults.volume==25 and c.volume==35)
 local args
 local audio={effects=function(...)args={...};return true end,volume=function(v)assert(v==35)end}
 assert(E.apply(audio,c))
-expected={105,100,15,-20,-54,-48,-24,-36,-39,180,true,240,3700,80,200,180,620}
+expected={120,100,15,-20,-40,-37,-22,-32,-32,160,true,250,4000,80,200,180,620}
 assert(#args==#expected)
 for i,v in ipairs(expected)do assert(args[i]==v)end
 tuned.volume=35
