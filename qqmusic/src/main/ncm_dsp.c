@@ -87,9 +87,9 @@ void ncm_dsp_volume(ncm_dsp *d,uint32_t volume) {
   d->bass_scale=scale;
   const ncm_effects *s=&d->settings;
   if(s->bass)d->mix=clip(s->mix1000*0.001f,0,0.25f)*scale;
-  /* Keep 420 Hz intact. Ease 240 Hz down by up to 2.5 dB above 80. */
+  /* Keep 420 Hz intact. Ease 240 Hz down by up to 1 dB above 80. */
   if(s->gain10[0]>0){
-    float cut=volume>80?(volume-80)*0.125f:0;
+    float cut=volume>80?(volume-80)*0.05f:0;
     float db=s->gain10[0]*0.1f-cut;
     setup(&d->eq[0],d->rate,hz[0],db>0?db:0,0,q[0]);
   }

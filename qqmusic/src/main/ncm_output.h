@@ -3,8 +3,8 @@
 
 /* Volume tier for virtual bass and the two low EQ bands. */
 static inline float ncm_bass_scale(uint32_t volume) {
-  /* Keep the full blend through 80, then taper to 85% at 100. */
-  return volume<=80 ? 1.0f : 1.0f-(volume-80)*0.0075f;
+  /* Keep the full blend through 80, then taper to 95% at 100. */
+  return volume<=80 ? 1.0f : 1.0f-(volume-80)*0.0025f;
 }
 static inline float ncm_output_gain(uint32_t volume) {
   /* Leave 0-40 and full scale unchanged. Up to six extra points at 60-80. */

@@ -573,7 +573,7 @@ static int effects_l(lua_State *L) {
   ncm_effects s={0};
   for(int i=0;i<NCM_EQ_BANDS;i++) {
     s.gain10[i]=(int)H->lua.checkinteger(L,i+1);
-    if(s.gain10[i]<-60||s.gain10[i]>(i==0?120:i==1?100:60))return fail(L,"EQ gain out of range");
+    if(s.gain10[i]<-60||s.gain10[i]>(i==0?160:i==1?150:60))return fail(L,"EQ gain out of range");
   }
   int arg=NCM_EQ_BANDS+1;
   s.hpf_hz=(int)H->lua.checkinteger(L,arg++);
@@ -673,7 +673,7 @@ EXPORT int32_t module_create_v2(module_host_resolve_v2_fn resolve, void *ctx,
   r->output = malloc(r->output_cap);
   r->pcm = malloc(PCM * 2);
   r->gain = 25;
-  r->effects=(ncm_effects){{120,100,15,-20,-40,-37,-22,-32,-32},160,1,250,4000,80,200,180,620};
+  r->effects=(ncm_effects){{160,125,26,-20,-40,-37,-22,-32,-32},160,1,250,4000,80,200,180,520};
   if (!r->ring || !r->input || !r->output || !r->pcm) {
     free(r->ring);
     free(r->input);

@@ -35,8 +35,9 @@ assert(elements['list-title'].textContent.includes('本机'));
 sandbox.fixture={...base,page:'login',login_mode:'wx',login_status:'waiting',login_revision:4};vm.runInContext('render(fixture)',sandbox);
 assert(elements['qr-instruction'].textContent.includes('微信'));assert(elements.confirm.textContent.includes('跳过'));
 assert.strictEqual(elements['qr-panel'].hidden,false);
+assert.deepStrictEqual(Array.from({length:9},(_,i)=>Number(elements['eq'+i].max)),[16,15,6,6,6,6,6,6,6]);
 elements['preset-3525'].listeners.click();
-assert.deepStrictEqual(Array.from({length:9},(_,i)=>Number(elements['eq'+i].value)),[12,10,1.5,-2,-4,-3.7,-2.2,-3.2,-3.2]);
+assert.deepStrictEqual(Array.from({length:9},(_,i)=>Number(elements['eq'+i].value)),[16,12.5,2.6,-2,-4,-3.7,-2.2,-3.2,-3.2]);
 for(const [id,value] of Object.entries({hpf_hz:160,vbass_mix:.25,vbass_drive:4,vbass_low_hpf:80,
-    vbass_low_lpf:200,vbass_out_hpf:180,vbass_out_lpf:620})) assert.strictEqual(Number(elements[id].value),value);
+    vbass_low_lpf:200,vbass_out_hpf:180,vbass_out_lpf:520})) assert.strictEqual(Number(elements[id].value),value);
 console.log('Web regression checks passed: list retention, scroll, login transition, account, guest columns, QR mode.');

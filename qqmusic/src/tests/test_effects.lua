@@ -2,9 +2,9 @@ local E=dofile(ROOT..'/package/effects.lua')
 local defaults=dofile(ROOT..'/package/settings.lua')
 assert(E.validate(defaults,defaults))
 assert(E.validate(defaults,{eq_db={8,8,-6,0,0,0,0,0,6}}))
-local tuned=assert(E.validate(defaults,{eq_db={12,10,0,0,-3.7,-3.8,-2.5,0,-0.8},vbass_mix=.25,vbass_drive=4}))
-assert(not E.validate(defaults,{eq_db={12.1,10,0,0,0,0,0,0,0}}))
-assert(not E.validate(defaults,{eq_db={12,10.1,0,0,0,0,0,0,0}}))
+local tuned=assert(E.validate(defaults,{eq_db={16,15,0,0,-3.7,-3.8,-2.5,0,-0.8},vbass_mix=.25,vbass_drive=4}))
+assert(not E.validate(defaults,{eq_db={16.1,12.5,0,0,0,0,0,0,0}}))
+assert(not E.validate(defaults,{eq_db={16,15.1,0,0,0,0,0,0,0}}))
 assert(not E.validate(defaults,{eq_db={0,0,6.1,0,0,0,0,0,0}}))
 assert(not E.validate(defaults,{eq_db={0,0,0,0,0}}))
 assert(not E.validate(defaults,{volume='100'}))
@@ -21,10 +21,10 @@ assert(defaults.volume==25 and c.volume==35)
 local args
 local audio={effects=function(...)args={...};return true end,volume=function(v)assert(v==35)end}
 assert(E.apply(audio,c))
-expected={120,100,15,-20,-40,-37,-22,-32,-32,160,true,250,4000,80,200,180,620}
+expected={160,125,26,-20,-40,-37,-22,-32,-32,160,true,250,4000,80,200,180,520}
 assert(#args==#expected)
 for i,v in ipairs(expected)do assert(args[i]==v)end
 tuned.volume=35
 assert(E.apply(audio,tuned))
-assert(args[1]==120 and args[2]==100 and args[3]==0 and args[7]==-25 and args[9]==-8)
+assert(args[1]==160 and args[2]==150 and args[3]==0 and args[7]==-25 and args[9]==-8)
 assert(args[12]==250 and args[13]==4000)

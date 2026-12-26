@@ -90,7 +90,7 @@ const libraryNotes=['','QQ 音乐热门歌曲','QQ 音乐新歌','我喜欢的�
 for(let i=0;i<bands.length;i++){
  const box=document.createElement('div');box.className='band';
  const label=document.createElement('label');label.htmlFor='eq'+i;label.textContent=bands[i]+' Hz';
- const input=document.createElement('input');Object.assign(input,{id:'eq'+i,type:'range',min:-6,max:i===0?12:i===1?10:6,step:.1,value:0});
+ const input=document.createElement('input');Object.assign(input,{id:'eq'+i,type:'range',min:-6,max:i===0?16:i===1?15:6,step:.1,value:0});
  const out=document.createElement('output');out.id='eq'+i+'-value';out.textContent='0.0 dB';
  input.addEventListener('input',()=>{dirty=true;out.textContent=Number(input.value).toFixed(1)+' dB';$('eq-note').textContent='有未保存的调整';});
  box.append(label,input,out);$('eq').append(box);
@@ -147,8 +147,8 @@ function fillConfig(c){
  if(!dirty)fillEffects(c);
 }
 $('preset-3525').addEventListener('click',()=>{
- fillEffects({eq_db:[12,10,1.5,-2,-4,-3.7,-2.2,-3.2,-3.2],hpf_hz:160,vbass:true,vbass_mix:.25,vbass_drive:4,
-   vbass_low_hpf:80,vbass_low_lpf:200,vbass_out_hpf:180,vbass_out_lpf:620});
+ fillEffects({eq_db:[16,12.5,2.6,-2,-4,-3.7,-2.2,-3.2,-3.2],hpf_hz:160,vbass:true,vbass_mix:.25,vbass_drive:4,
+   vbass_low_hpf:80,vbass_low_lpf:200,vbass_out_hpf:180,vbass_out_lpf:520});
  dirty=true;$('eq-note').textContent='已载入 3525 预设，点击「保存并应用」生效';
 });
 function fillEffects(c){

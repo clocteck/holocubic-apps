@@ -35,7 +35,7 @@ function M.validate(base,patch)
     if type(patch.eq_db)~='table'or #patch.eq_db~=9 then return nil,'需要九段 EQ'end
     c.eq_db={}
     for i=1,9 do
-      local n,max_db=patch.eq_db[i],i==1 and 12 or i==2 and 10 or 6
+      local n,max_db=patch.eq_db[i],i==1 and 16 or i==2 and 15 or 6
       if type(n)~='number'or n~=n or n< -6 or n>max_db then return nil,'EQ 范围为 -6 到 +'..max_db..' dB'end
       c.eq_db[i]=math.floor(n*10+0.5)/10
     end

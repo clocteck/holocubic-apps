@@ -19,8 +19,8 @@ def effective(v):
     return v+max(0,min((v-40)*.3,6,(100-v)*.3))
 
 def settings(bass=True):
-    return Effects((C.c_int*9)(120,100,15,-20,-40,-37,-22,-32,-32),160,int(bass),
-                   250,4000,80,200,180,620)
+    return Effects((C.c_int*9)(160,125,26,-20,-40,-37,-22,-32,-32),160,int(bass),
+                   250,4000,80,200,180,520)
 
 def compile_native():
     BUILD.mkdir(parents=True,exist_ok=True)
@@ -71,14 +71,14 @@ class DSPTests(unittest.TestCase):
         from lupa import LuaRuntime
         package=ROOT.parent/'package'
         doc=LuaRuntime().execute((package/'settings.lua').read_text(encoding='utf8'))
-        self.assertEqual([doc['eq_db'][i] for i in range(1,10)],[12,10,1.5,-2,-4,-3.7,-2.2,-3.2,-3.2])
+        self.assertEqual([doc['eq_db'][i] for i in range(1,10)],[16,12.5,2.6,-2,-4,-3.7,-2.2,-3.2,-3.2])
         for key,value in dict(hpf_hz=160,vbass=True,vbass_mix=.25,vbass_drive=4,
                               vbass_low_hpf=80,vbass_low_lpf=200,
-                              vbass_out_hpf=180,vbass_out_lpf=620).items():
+                              vbass_out_hpf=180,vbass_out_lpf=520).items():
             self.assertEqual(doc[key],value)
-        self.assertIn('{{120,100,15,-20,-40,-37,-22,-32,-32},160,1,250,4000,80,200,180,620}',
+        self.assertIn('{{160,125,26,-20,-40,-37,-22,-32,-32},160,1,250,4000,80,200,180,520}',
                       (ROOT/'main/ncm_music.c').read_text(encoding='utf8'))
-        self.assertIn('vbass_out_hpf:180,vbass_out_lpf:620',
+        self.assertIn('vbass_out_hpf:180,vbass_out_lpf:520',
                       (package/'control.html').read_text(encoding='utf8'))
 
     def test_virtual_bass_output_highpass(self):
@@ -116,14 +116,24 @@ class DSPTests(unittest.TestCase):
             self.assertAlmostEqual(levels[0],levels[1],delta=.02)
             self.assertAlmostEqual(levels[1],levels[2],delta=.02)
             self.assertLess(abs(levels[2]-levels[3]),.15)
-            self.assertAlmostEqual(levels[2]-levels[4],2.50 if freq==240 else .74,delta=.12)
+            # At 420 Hz the 240 Hz bell (Q=1.4) contributes 4.96 dB
+            # at +16 dB and 4.59 dB at +15 dB. The 420 Hz band stays fixed.
+            self.assertAlmostEqual(levels[2]-levels[4],1.00 if freq==240 else .372,delta=.03)
+        isolated=settings(False)
+        isolated.gain10[0]=0
+        self.assertAlmostEqual(level(420,80,isolated),level(420,100,isolated),delta=.02)
         neutral=settings(False)
         for i in range(2,8):neutral.gain10[i]=0
         for freq in (740,1000,1250,2800):
             self.assertLess(level(freq,50,fx),level(freq,50,neutral)-.8)
         flat_body=settings(False)
         flat_body.gain10[2]=0
-        self.assertAlmostEqual(level(630,50,fx)-level(630,50,flat_body),1.5,delta=.1)
+        # The combined EQ peak changes the broadband pre-gain. Measure it
+        # outside the 630 Hz bell to separate it from that band's gain.
+        trim=level(12000,50,fx)-level(12000,50,flat_body)
+        body=level(630,50,fx)-level(630,50,flat_body)
+        self.assertAlmostEqual(body-trim,2.6,delta=.03)
+        self.assertAlmostEqual(body,2.47,delta=.05)
 
     def test_virtual_bass_rejects_vocal_leakage(self):
         for rate in (32000,44100,48000):
@@ -176,6 +186,16 @@ class DSPTests(unittest.TestCase):
                     self.assertEqual(self.stats[9],995)
                     self.assertAlmostEqual(float(np.max(abs(y))),.995,delta=1.1/32767)
 
+    def test_high_volume_bass_settings(self):
+        fx=settings()
+        fx.gain10[1]=150
+        for rate in (32000,44100,48000):
+            x=tone(rate,240,.38,1)+tone(rate,420,.32,1)+tone(rate,1250,.18,1)
+            for volume in (80,90,100):
+                self.run_dsp(x,fx,rate,volume)
+                self.assertGreater(self.stats[2],0)
+                self.assertLessEqual(self.stats[9],995)
+
     def test_bass_extension(self):
         fx=Effects((C.c_int*9)(120,100,0,0,-37,-38,-25,0,-8),160,1,250,4000,45,180,180,550)
         for rate in (32000,44100,48000):
@@ -187,7 +207,7 @@ class DSPTests(unittest.TestCase):
         def harmonic(v):
             out,_=self.run_dsp(x,fx,44100,v)
             return amplitude(out,44100,180)/effective(v)
-        for v,ratio in ((61,1),(80,1),(81,.9925),(90,.925),(100,.85)):
+        for v,ratio in ((61,1),(80,1),(81,.9975),(90,.975),(100,.95)):
             self.assertAlmostEqual(harmonic(v)/harmonic(60),ratio,delta=.005)
 
     def test_beat_under_voice(self):
@@ -250,16 +270,18 @@ class DSPTests(unittest.TestCase):
             x=tone(32000,1000,.08,.1)
             out,_=self.run_dsp(x,fx,32000,volume)
             np.testing.assert_allclose(out,x*6.5*level/100,atol=1.1/32767)
-        x=tone(32000,180,.42,1)+tone(32000,1250,.22,1)
-        # The previous 5.5x output level should remain below the ceiling.
+        voice=tone(32000,1250,.22,1)
+        x=tone(32000,180,.36,1)+voice
+        # At full volume the gentler bass taper moves the onset of limiting.
         _,limited=self.run_dsp(x*(5.5/6.5),settings(),32000,100)
         self.assertEqual(limited,0)
-        # At 6.5x this combination overloads the low band only.
-        self.run_dsp(x,settings(),32000,100)
-        self.assertGreater(self.stats[8],100)
-        self.assertGreater(self.stats[2],0)
-        self.assertEqual(self.stats[1],0)
-        self.assertLessEqual(self.stats[9],995)
+        strong=tone(32000,180,.42,1)+voice
+        for mix in (x,strong*(5.5/6.5),strong):
+            self.run_dsp(mix,settings(),32000,100)
+            self.assertGreater(self.stats[8],100)
+            self.assertGreater(self.stats[2],0)
+            self.assertEqual(self.stats[1],0)
+            self.assertEqual(self.stats[9],995)
 
     def test_gain_silence_and_endpoints(self):
         fx=settings(False)
