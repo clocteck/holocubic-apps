@@ -108,7 +108,7 @@ function Web:start(tank, mic, get_reef, frames)
         growth=growth+(f.growth or 0)
       end
     end
-    return {version="1.3.34", fps=frames.fps, frames=frames.count, period=frames.period,
+    return {version="1.3.34", sky=tank.sky and tank.sky.view, fps=frames.fps, frames=frames.count, period=frames.period,
       swim_backend=tank.config.style==4 and (tank.swim_advance and "C" or "Lua") or nil,
       asset_dir=self.directory.."/espresso", random_bg=tank.reef and tank.reef.random_bg, notice=self.notice, config=self.config, revision=self.revision, token=self.token, mic=mic.state,
       rms=math.floor(mic.rms + 0.5), feeds=tank.feeds, last_feed=tank.last_feed,
@@ -133,6 +133,9 @@ function Web:start(tank, mic, get_reef, frames)
   end)
   self:register(httpd.GET, "/chibi-choices.png", function()
     return {type="image/png",status="200 OK",body=assert(file.getcontents(self.directory.."/chibi/choices.png"))}
+  end)
+  self:register(httpd.GET, "/clock-faces.png", function()
+    return {type="image/png",status="200 OK",body=assert(file.getcontents(self.directory.."/clock-faces.png"))}
   end)
   self:register(httpd.GET, "/line-choices.png", function()
     return {type="image/png",status="200 OK",body=assert(file.getcontents(self.directory.."/line/choices.png"))}
@@ -163,7 +166,7 @@ function Web:start(tank, mic, get_reef, frames)
     local doc = decode(req.getbody())
     -- Keep newer options when an older settings page saves a change.
     if doc and type(doc.config)=="table" then
-      for _,key in ipairs({"neon_fps","spongebob","patrick","buddy_catch_pct","growth","breeding","mortality","sleep","play_dead","temper"}) do
+      for _,key in ipairs({"sky","clock_face","neon_fps","spongebob","patrick","buddy_catch_pct","growth","breeding","mortality","sleep","play_dead","temper"}) do
         if doc.config[key]==nil then doc.config[key]=self.config[key] end
       end
     end

@@ -4,6 +4,7 @@ local directory = assert(current.entry:match("^(.*)/[^/]+$"), "Cannot find app d
 local Aquarium = dofile(directory .. "/aquarium.lua")
 local web = dofile(directory .. "/web.lua").new(directory, Aquarium)
 local mic,reef
+local Faces
 local function get_reef()
   if not reef then reef=dofile(directory .. "/espresso.lua").new(directory) end
   return reef
@@ -356,6 +357,18 @@ local function render(first)
     if tank.config.x_tail>0 and not xtail_font then xtail_font=assert(lv_font_load(directory .. "/x-tail.bin")) end
     if tank.config.plume>0 and not plume_font then plume_font=assert(lv_font_load(directory .. "/plume-small.bin")) end
   end
+  if tank.config.sky==1 then
+    if not tank.sky then
+      Faces=dofile(directory.."/clock_faces.lua")
+      tank.sky=dofile(directory.."/sky.lua").new(directory)
+      tank.sky.draw_background=Faces.draw
+    end
+    tank.sky:update(now)
+    Faces.prepare(tank.sky,tank.config.clock_face,tank.config.style)
+  elseif tank.sky then
+    tank.sky:close()
+    tank.sky,Faces=nil,nil
+  end
   prepare_poses(now)
   prepare_catch(now)
   lv_canvas_frame_begin(canvas)
@@ -375,6 +388,7 @@ local function render(first)
   end
   if neon then neon.scene(canvas,tank) else
   lv_canvas_fill_bg(canvas, 0x000000, 255)
+  if tank.sky then tank.sky.draw_background(canvas,tank) end
 
   for i = 0, surface_groups - 1 do
     local x = surface_start + i * surface_group_width
@@ -430,6 +444,7 @@ local function stop()
   if input then input:close();input=nil end
   app.set_home_exit(true)
   if neon then neon.close();neon=nil end
+  if tank.sky then tank.sky:close() end
   mic:stop()
   web:close()
   if timer then

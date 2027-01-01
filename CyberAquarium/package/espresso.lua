@@ -401,6 +401,7 @@ function Reef:draw(canvas,tank)
     local y=c.style==3 and 120 or (c.reef_bg==8 and 0 or 85)
     lv_canvas_draw_img(canvas,0,y,self.cache[bg])
   end
+  if tank.sky then tank.sky.draw_background(canvas,tank) end
   -- Small moving caustic highlights over the sand and stone.
   if c.style==2 and c.reef_light>0 then
     for i=1,11 do

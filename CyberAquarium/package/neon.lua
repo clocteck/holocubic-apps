@@ -505,6 +505,7 @@ end)()
     end
     for _,r in ipairs(glass) do lv_canvas_draw_img(canvas,r.x,r.y,r) end
     draw_water(canvas,tank.neon_water.line)
+    if tank.sky then tank.sky.draw_background(canvas,tank) end
     for i,p in ipairs(tank.plants) do
       local tip=tank:plant_tip(p,i)
       local bed=222+1.5*math.sin(p.x*.062)+.7*math.sin(p.x*.14)

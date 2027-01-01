@@ -137,6 +137,25 @@ function flush(){
   assert.equal(nodes.espresso.hidden,true);
   await flush();assert.equal(lastRequest.config.style,3);assert.equal(lastRequest.config.chibi1,4);
   assert.equal(lastRequest.config.chibi_plants,6);
+  assert.ok(html.indexOf('id="feeding"') < html.indexOf('id="weatherClock"'));
+  assert.ok(html.indexOf('id="weatherClock"') < html.indexOf('id="advanced"'));
+  nodes.lineStyle.click();edit("sky",1);await flush();
+  ctx.clockState={...state,sky:{date:"2026年1月1日",clock:"12:34",detail:"晴"}};
+  vm.runInContext("live(clockState)",ctx);
+  assert.equal(nodes.skyPreview.textContent,"2026年1月1日 · 12:34 · 晴");
+  assert.equal(nodes.facePicker.hidden,false);
+  for(let i=1;i<=7;i++){
+    const face=i%7;
+    nodes["face"+face].click();await flush();
+    assert.equal(nodes["face"+face].attrs["aria-pressed"],"true");
+    assert.equal(lastRequest.config.clock_face,face);
+  }
+  for(const key of ["reefStyle","chibiStyle","neonStyle","lineStyle"]){
+    nodes[key].click();await flush();
+    assert.equal(nodes.facePicker.hidden,false);
+    assert.equal(lastRequest.config.clock_face,0);
+  }
+  edit("sky",0);await flush();assert.equal(nodes.facePicker.hidden,true);
   nodes.home.href="/main";
   nodes.home.click({preventDefault(){throw Error("clean form should use native navigation")}});
   hold=true;nodes.reefStyle.click();
