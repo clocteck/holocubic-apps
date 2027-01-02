@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>三体运动时钟 · Three Body Motion Clock</title>
+<style>
+body{margin:24px auto;max-width:480px;padding:0 22px;background:#050910;color:#c4dae9;font:16px/1.7 system-ui}
+img{border-radius:22px}button{color:#b6dff5;background:#142237;border:0;border-radius:8px;margin:4px;padding:8px}
+button[aria-pressed=true]{background:#285176}a{color:#83cfff}h2{line-height:1.2}
+</style><body>
+<img width="96" src="data:image/png;base64,{ICON}" alt="">
+<p>WeijianL1 · v1.3.0</p>
+<nav><button lang="zh-CN">简中</button><button lang="zh-TW">繁中</button><button lang="en">English</button></nav>
+<section lang="zh-CN"><h2>三体运动时钟</h2>
+<p>倾斜、转动方块，从不同角度观看三颗星在引力下运动。时钟跟随系统时区和时间格式。</p>
+<p>在控制页选择轨道或循环展示全部八组，调整周期、星轨长度和体感灵敏度。放稳后可重新校准正面。</p>
+<p>按设备 HOME 或手柄 HOME / SELECT 退出。</p></section>
+<section lang="zh-TW"><h2>三體運動時鐘</h2>
+<p>傾斜、轉動方塊，從不同角度觀察三顆星在引力下運動。時鐘依照系統時區和時間格式顯示。</p>
+<p>在控制頁選擇軌道或輪播全部八組，調整週期、星軌長度與體感靈敏度。放穩後可重新校準正面。</p>
+<p>按裝置 HOME 或手把 HOME / SELECT 離開。</p></section>
+<section lang="en"><h2>Three Body Motion Clock</h2>
+<p>Tilt and turn the device to watch three stars orbit under gravity. The clock follows the system time zone and time format.</p>
+<p>Choose one orbit or cycle through all eight. Adjust the period, trails and sensitivity on the control page. Set the device down to recenter the view.</p>
+<p>Press HOME on the device or HOME / SELECT on the gamepad to exit.</p></section>
+<a href="https://arxiv.org/abs/math/0011268">Chenciner &amp; Montgomery · Figure eight</a>
+<script>
+function show(lang){
+ document.documentElement.lang=lang
+ for(const el of document.querySelectorAll('section'))el.hidden=el.lang!==lang
+ for(const el of document.querySelectorAll('button'))el.setAttribute('aria-pressed',el.lang===lang)
+ document.title=document.querySelector('section:not([hidden]) h2').textContent
+}
+for(const b of document.querySelectorAll('button'))b.onclick=()=>show(b.lang)
+const lang=navigator.language||''
+show(/^zh/i.test(lang)?(/hant|tw|hk|mo/i.test(lang)?'zh-TW':'zh-CN'):'en')
+</script></body></html>

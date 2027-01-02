@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>三体运动时钟 · Three Body Motion Clock</title>
+<style>
+:root{color-scheme:dark;font:15px system-ui,sans-serif;background:#04070c;color:#e3f2fb}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 58% -10%,#14253a,transparent 58%)}
+main{max-width:590px;margin:auto;padding:32px 20px 48px}
+header,.line{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{padding-bottom:22px;border-bottom:1px solid #243448;margin-bottom:24px}
+h1{margin:0;font-size:22px;letter-spacing:.1em;font-weight:500}
+small{display:block;margin-top:5px;letter-spacing:.16em;color:#8da7be;font-size:10px}
+#time{font-size:32px;font-weight:300;line-height:1.05;letter-spacing:.05em;font-variant-numeric:tabular-nums}
+section{text-align:right}section small{font-size:11px;letter-spacing:.15em}
+fieldset{padding:0;border:none;margin:0 0 22px;min-width:0}
+legend{padding:0;color:#aec2d6;font-size:14px;margin-bottom:10px}
+.options{display:grid;gap:6px;grid-template-columns:repeat(3,1fr)}
+button{background:#0e1926;border:1px solid #253443;border-radius:11px;color:#b6cde1;padding:12px 0;font:inherit;cursor:pointer}
+button[aria-pressed=true]{color:#e8faff;background:#18334a;border-color:#72bdeb}
+button:disabled{cursor:wait}p{line-height:1.6;color:#94aabe;font-size:13px;margin:10px 0 0}
+.cycle{display:flex;align-items:center;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;margin:0 0 12px}
+.cycle label{display:flex;align-items:center;gap:9px;min-height:34px;cursor:pointer}
+#loop{width:19px;height:19px;accent-color:#83cbf7;margin:0}
+#upNext{font-size:12px;color:#95bfd9}
+#mode .options{grid-template-columns:repeat(4,1fr)}
+#mode button{font-size:13px;background-color:#060c14;padding:6px 0 10px;overflow:hidden}
+#mode button[aria-pressed=true]{background-color:#102336}
+#mode i{display:block;width:100%;aspect-ratio:4/3;background:url("orbits.png?v=120") no-repeat;background-size:100% 800%;margin-bottom:3px}
+#center{font-size:13px;border-color:#324660;padding:8px 13px;color:#bbd8ec;background:transparent}
+#sensor{font-size:13px;color:#91b9d1}.line{margin-top:12px}
+footer{color:#90cde5;font-size:13px;min-height:1.5em}
+@media(max-width:350px){#mode .options{grid-template-columns:repeat(3,1fr)}}
+html[lang=en] h1{font-size:19px;line-height:1.2;letter-spacing:0}
+html[lang=en] header small:not(#date){display:none}
+html[lang=en] #mode .options{grid-template-columns:repeat(auto-fit,minmax(99px,1fr))}
+button{overflow-wrap:anywhere}
+</style>
+<main><header><div><h1 data-tw="三體運動時鐘" data-en="Three Body Motion Clock">三体运动时钟</h1><small>THREE BODY MOTION CLOCK</small></div>
+<section><span id="time">--:--</span><small id="date"></small></section></header>
+<fieldset disabled id="mode"><legend data-tw="週期軌道" data-en="Periodic orbits">周期轨道</legend>
+<div class="cycle"><label><input type="checkbox" id="loop"><span data-tw="輪播所有軌道" data-en="Cycle all orbits">循环展示所有轨道</span></label><span id="upNext"></span></div>
+<div class="options"></div><p id="hint"></p></fieldset>
+<fieldset disabled id="gain"><legend data-tw="體感視角" data-en="Motion sensitivity">体感视角</legend><div class="options">
+<button value="0" data-tw="關閉" data-en="Off">关闭</button><button value="1" data-tw="自然" data-en="Normal">自然</button><button value="2" data-tw="靈敏" data-en="High">灵敏</button></div>
+<div class="line"><span id="sensor">等待读取姿态</span><button id="center" data-tw="以目前姿態為正面" data-en="Recenter">以当前姿态为正面</button></div>
+<p data-tw="傾斜或轉動方塊即可環顧星軌。放穩後點選「以目前姿態為正面」可校正方向漂移。" data-en="Tilt and turn the device to change the view. Set it down and tap Recenter to correct drift.">左右倾斜、前后俯仰或转动方块，即可环顾星轨。放稳后点击「以当前姿态为正面」可校正方向漂移。</p></fieldset>
+<fieldset disabled id="period"><legend data-tw="模擬一個週期" data-en="Orbit period">模拟一个周期</legend><div class="options">
+<button value="18" data-tw="18 秒" data-en="18 s">18 秒</button><button value="32" data-tw="32 秒" data-en="32 s">32 秒</button><button value="60" data-tw="60 秒" data-en="60 s">60 秒</button></div></fieldset>
+<fieldset disabled id="trail"><legend data-tw="星軌" data-en="Trails">星轨</legend><div class="options">
+<button value="0" data-tw="關閉" data-en="Off">关闭</button><button value="4" data-tw="短尾" data-en="Short">短尾</button><button value="8" data-tw="長尾" data-en="Long">长尾</button></div></fieldset>
+<footer role="status">正在连接设备…</footer></main>
+<script>
+const $=q=>document.querySelector(q)
+const cn={
+ space11:['空间 1∶1','空间等腰解 · 两颗星绕轴一圈，第三颗沿轴往返一次。'],
+ space34:['空间 3∶4','空间等腰解 · 两颗星绕轴三圈，第三颗沿轴往返四次。'],
+ space43:['空间 4∶3','空间等腰解 · 两颗星绕轴四圈，第三颗沿轴往返三次。'],
+ eight:['八字','平面周期解 · 三颗星相隔三分之一个周期，沿同一条八字轨道追逐。'],
+ lagrange:['拉格朗日','平面周期解 · 三颗星各走一条椭圆，始终构成正三角形。'],
+ euler:['欧拉','平面周期解 · 三颗星始终共线，两颗外星体围绕静止的中央星运行。'],
+ butterfly:['蝴蝶 I','平面周期解 · 近距离交会后折返，轨迹展开成两侧蝶翼。'],
+ yin:['阴阳 I','平面周期解 · 三颗星依次靠近，在两侧形成相扣的回环。']
+}
+const tw={
+ space11:['空間 1∶1','空間等腰解 · 雙星繞軸一圈，第三顆沿軸往返一次。'],
+ space34:['空間 3∶4','空間等腰解 · 雙星繞軸三圈，第三顆沿軸往返四次。'],
+ space43:['空間 4∶3','空間等腰解 · 雙星繞軸四圈，第三顆沿軸往返三次。'],
+ eight:['八字','三顆星相隔三分之一個週期，沿同一條八字軌道追逐。'],
+ lagrange:['拉格朗日','三顆星各自沿橢圓運行，始終構成正三角形。'],
+ euler:['歐拉','三顆星始終共線，外側兩顆繞著中央星運行。'],
+ butterfly:['蝴蝶 I','靠近後折返，軌跡展開成兩側蝶翼。'],
+ yin:['陰陽 I','三顆星依次靠近，形成相扣的迴環。']
+}
+const en={
+ space11:['Spatial 1∶1','One revolution of the pair for one oscillation of the third star.'],
+ space34:['Spatial 3∶4','Three revolutions of the pair for four oscillations of the third star.'],
+ space43:['Spatial 4∶3','Four revolutions of the pair for three oscillations of the third star.'],
+ eight:['Figure eight','Three stars follow the same curve a third of a period apart.'],
+ lagrange:['Lagrange','The stars trace ellipses and form an equilateral triangle.'],
+ euler:['Euler','The stars stay aligned as the outer pair orbits the center.'],
+ butterfly:['Butterfly I','Close encounters trace two butterfly wings.'],
+ yin:['Yin-yang I','Three stars weave interlocking loops.']
+}
+let language,modes
+const tr=(a,b,c)=>language==='zh-CN'?a:language==='zh-TW'?b:c
+function localize(tag){
+ if(language===tag && modes)return
+ language=tag
+ document.documentElement.lang=tr('zh-CN','zh-TW','en')
+ modes=tr(cn,tw,en)
+ for(const el of document.querySelectorAll('[data-en]')){
+  el.dataset.cn ||= el.textContent
+  el.textContent=tr(el.dataset.cn,el.dataset.tw,el.dataset.en)
+ }
+ document.title=$('h1').textContent
+ const buttons=$('#mode .options')
+ buttons.replaceChildren()
+ Object.entries(modes).forEach(([key,[name]],i)=>{
+ const b=document.createElement('button'),icon=document.createElement('i')
+ b.value=key;icon.style.backgroundPosition='0 '+(i*100/(Object.keys(modes).length-1))+'%'
+ b.onclick=()=>sync('mode',key);b.append(icon,name);buttons.append(b)
+})
+}
+localize(navigator.language||'en')
+$('#sensor').textContent=tr('等待读取姿态','等候姿態資料','Waiting for sensor')
+$('footer').textContent=tr('正在连接设备…','正在連線…','Connecting…')
+let token,busy=false,notice=0
+const queue=[]
+async function sync(key,value){
+ if(busy){if(key)queue.push([key,value]);return}
+ busy=true
+ try{
+ const update={token,[key]:value}
+ if(key==='mode')update.loop=0
+ const response=await fetch(key?'settings':'state',key?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(update)}:{cache:'no-store'})
+ if(!response.ok)throw Error()
+ const d=await response.json()
+ localize(d.language||'zh-CN')
+ token=d.token
+ $('#loop').checked=d.loop===1
+ $('#upNext').textContent=d.loop===1?tr('每 '+d.period+' 秒 · 下一组 ','每 '+d.period+' 秒 · 下一組 ',d.period+' s · Next ')+modes[d.upNext][0]:tr('点击轨道可单独展示','點選單一軌道','Select an orbit')
+ $('#time').textContent=d.clock
+ $('#date').textContent=d.date+d.suffix
+ $('#hint').textContent=(d.loop===1?tr('点击任一轨道可退出循环。','點選任一軌道可停止輪播。','Pick an orbit to stop cycling. '):'')+modes[d.mode][1]
+ $('#sensor').textContent=d.gain===0?tr('体感已关闭','體感已關閉','Motion off'):d.sensor==='imu'?tr('六轴在线 · ','六軸連線 · ','IMU · ')+d.yaw+'° / '+d.tilt+'°':d.sensor==='tilt'?tr('倾角模式','傾角模式','Tilt only'):tr('等待传感器','等候感測器','Waiting for sensor')
+ for(const box of document.querySelectorAll('fieldset')){
+  box.disabled=false
+  for(const b of box.querySelectorAll('button[value]'))b.setAttribute('aria-pressed',b.value===String(d[box.id]))
+ }
+ if(key)notice=Date.now()+2200
+ if(key||Date.now()>=notice)$('footer').textContent=key?(key==='center'?tr('视角已回正','視角已回正','Recentered'):tr('设置已保存','設定已儲存','Saved')):tr('设备在线','裝置在線','Connected')
+ }catch(e){if(key==='loop')$('#loop').checked=!value;$('footer').textContent=tr('连接失败，请确认设备已打开三体运动时钟。','連線失敗，請確認已開啟三體運動時鐘。','Connection failed. Open Three Body Motion Clock on your device.')}
+ finally{busy=false;if(queue.length)sync(...queue.shift())}
+}
+for(const b of document.querySelectorAll('#period button,#gain button[value],#trail button'))b.onclick=()=>{
+ const id=b.closest('fieldset').id
+ sync(id,id==='mode'?b.value:+b.value)
+}
+$('#loop').onchange=e=>sync('loop',e.target.checked?1:0)
+$('#center').onclick=()=>sync('center',true)
+sync();setInterval(()=>{if(!document.hidden)sync()},2000)
+</script></html>
